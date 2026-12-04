@@ -21,6 +21,7 @@
 --                                       panel / drive page call it so steps a collector already
 --                                       did before the story existed complete on first open
 --   replay_quest_progress()             leaves story rows alone (they are not period-rotated)
+--   world_job_quest_reset()             skips the story cadence (no window to announce)
 --   Chapter 1 "New in town"             8 steps + a chapter-complete step that grants the
 --                                       earned-only signage `plate_newcomer`
 --   feature flag `world_story`          OFF
@@ -377,6 +378,51 @@ begin
 end; $$;
 revoke execute on function public.replay_quest_progress(uuid, date) from public, anon, authenticated;
 grant execute on function public.replay_quest_progress(uuid, date) to authenticated, service_role; -- admin check inside
+
+-- ---------- the quest_reset job never announces the story window (it has none) ----------
+create or replace function public.world_job_quest_reset(p_at timestamptz default now())
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_cadence  public.quest_cadence;
+  v_period   date;
+  v_prev     date;
+  v_keys     text[];
+  v_rows     integer;
+  v_done     integer;
+  v_emitted  integer := 0;
+  v_skipped  integer := 0;
+begin
+  if not public.mv_is_backend_caller() then raise exception 'not_authorized' using errcode = '42501'; end if;
+  foreach v_cadence in array enum_range(null::public.quest_cadence) loop
+    if v_cadence = 'story' then continue; end if; -- one all-time period: nothing to announce
+    v_period := public.quest_period_start(v_cadence, p_at);
+    if exists (
+      select 1 from public.domain_events
+      where type = 'quest.reset' and entity = 'quest'
+        and payload ->> 'cadence' = v_cadence::text
+        and payload ->> 'period_start' = v_period::text
+    ) then
+      v_skipped := v_skipped + 1;
+      continue;
+    end if;
+    select coalesce(array_agg(q.key order by q.sort_order), '{}'::text[]) into v_keys
+      from public.current_quests(p_at) q where q.cadence = v_cadence;
+    v_prev := case v_cadence when 'daily' then v_period - 1 else v_period - 7 end;
+    select count(*), count(qp.completed_at) into v_rows, v_done
+      from public.quest_progress qp join public.quests q on q.key = qp.quest_key
+      where q.cadence = v_cadence and qp.period_start = v_prev;
+    perform public.emit_event(null, 'quest.reset', 'quest', null, jsonb_build_object(
+      'cadence', v_cadence, 'period_start', v_period,
+      'period_end', public.quest_period_end(v_cadence, v_period),
+      'quests', to_jsonb(v_keys),
+      'previous_period_start', v_prev, 'previous_rows', v_rows, 'previous_completed', v_done));
+    v_emitted := v_emitted + 1;
+  end loop;
+  return jsonb_build_object('emitted', v_emitted, 'skipped', v_skipped, 'day', public.mv_utc_day(p_at));
+end; $$;
+revoke execute on function public.world_job_quest_reset(timestamptz) from public, anon, authenticated;
+grant execute on function public.world_job_quest_reset(timestamptz) to service_role;
 
 -- ---------- the chapter reward: earned-only signage (price null = not purchasable) ----------
 insert into public.world_items (sku, kind, name, description, price, min_level, active, effect, sort_order) values

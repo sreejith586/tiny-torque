@@ -119,11 +119,13 @@ test("world home shows today's quests with progress, streak and season (F-26, fi
   const res = await page.goto('/world?__visual=1');
   test.skip(res?.status() !== 200, 'fixture harness is disabled on production deployments');
   await expect(page.getByText("Today's quests", { exact: true })).toBeVisible();
-  await expect(page.getByRole('progressbar')).toHaveCount(6);
+  // 3 daily + 3 weekly quest bars + the W13 story chapter bar
+  await expect(page.getByRole('progressbar')).toHaveCount(7);
   await expect(
     page.getByRole('progressbar', { name: 'Visit 10 garages this week' })
   ).toHaveAttribute('aria-valuenow', '4');
-  await expect(page.getByText('Done', { exact: true })).toHaveCount(2);
+  // 2 quests done + the 3 story steps the fixture has done (W13)
+  await expect(page.getByText('Done', { exact: true })).toHaveCount(5);
   await expect(page.getByText('3-day streak')).toBeVisible();
   await expect(page.getByText(/Founders' Season · ends .* · 120 season points/)).toBeVisible();
 });
