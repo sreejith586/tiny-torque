@@ -554,11 +554,18 @@ test('world home shows the current chapter (F-29, fixture harness)', async ({ pa
   );
 });
 
-test('drive map: canvas, step HUD, places as links (F-29, fixture harness)', async ({ page }) => {
+test('drive map: canvas, step HUD, places as links (F-29 / W14, fixture harness)', async ({
+  page,
+}) => {
   const res = await page.goto('/world/drive?__visual=1');
   test.skip(res?.status() !== 200, 'fixture harness is disabled on production deployments');
   await expect(page.getByRole('heading', { name: 'Drive' })).toBeVisible();
-  await expect(page.getByRole('img', { name: /Town map/ })).toBeVisible();
+  // the district file is fetched client-side; the places list appears once it is indexed
+  // two canvases: the 3D drive view (default) and the painted map (M); one of them is visible
+  await expect(page.getByRole('img', { name: /MG Road/ }).first()).toBeAttached();
+  await expect(page.getByText('Bengaluru · MG Road', { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(page.getByText('Chapter 1 · 3/8')).toBeVisible();
   await expect(page.getByText('Meet the neighbours · 2/3')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Go: / })).toBeVisible();
@@ -568,12 +575,17 @@ test('drive map: canvas, step HUD, places as links (F-29, fixture harness)', asy
     'href',
     '/world/garage?__visual=1'
   );
-  await expect(page.getByRole('link', { name: /Clubhouse/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: /World shop/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Workshop/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Clubhouse · Mayo Hall/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /World shop · Garuda Mall/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Workshop · Sundaram Motors/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Sunday market · Russel Market/ })).toBeVisible();
   expect(await places.count()).toBeGreaterThanOrEqual(6);
-  // driving: arrow keys move the car (the HUD stays), Keep-driving dismisses an arrival card
-  await page.getByRole('img', { name: /Town map/ }).focus();
+  await expect(page.getByText(/Map data © OpenStreetMap contributors/)).toBeVisible();
+  // driving: arrow keys move the car (the HUD stays)
+  await page
+    .getByRole('img', { name: /MG Road/ })
+    .first()
+    .focus();
   await page.keyboard.down('ArrowRight');
   await page.waitForTimeout(400);
   await page.keyboard.up('ArrowRight');
