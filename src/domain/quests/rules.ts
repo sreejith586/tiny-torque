@@ -41,8 +41,10 @@ export function addDays(day: string, n: number): string {
   return new Date((dayNumber(day) + n) * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** The period an instant falls in: its UTC day (daily) or that day's Monday (weekly). */
+/** The period an instant falls in: its UTC day (daily), that day's Monday (weekly) or the one
+ *  all-time story period starting at the quest epoch (story, W13). */
 export function periodStart(cadence: QuestCadence, iso: string): string {
+  if (cadence === 'story') return QUEST_EPOCH;
   const day = utcDay(iso);
   if (cadence === 'daily') return day;
   const dow = new Date(`${day}T00:00:00.000Z`).getUTCDay(); // 0 = Sunday
@@ -51,6 +53,7 @@ export function periodStart(cadence: QuestCadence, iso: string): string {
 
 /** Exclusive end of a period. */
 export function periodEnd(cadence: QuestCadence, start: string): string {
+  if (cadence === 'story') return '2099-01-01';
   return addDays(start, cadence === 'daily' ? 1 : 7);
 }
 
@@ -77,10 +80,11 @@ export interface OfferedQuest extends QuestDef {
   period_end: string;
 }
 
-/** The 3 + 3 quests on offer at `iso`, with their periods — the TS twin of current_quests(). */
+/** The 3 + 3 quests on offer at `iso`, with their periods — the TS twin of current_quests().
+ *  Story rows are never on offer (they are evaluated, not rotated — story.ts). */
 export function questsOnOffer(quests: readonly QuestDef[], iso: string): OfferedQuest[] {
   return quests
-    .filter((q) => q.active)
+    .filter((q) => q.active && q.cadence !== 'story')
     .filter((q) => {
       const start = periodStart(q.cadence, iso);
       return Math.floor((q.sort_order - 1) / QUESTS_PER_SET) === questSetIndex(q.cadence, start);
@@ -98,6 +102,8 @@ export interface QuestEvent {
   actor_id: string | null;
   type: string;
   occurred_at: string;
+  /** Only rules with a `filter` look at it (story.ts); daily / weekly rules never do. */
+  payload?: unknown;
 }
 
 export interface QuestProgressState {

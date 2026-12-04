@@ -1,7 +1,7 @@
 -- pgTAP for the World foundations migration (MV-W01-03, F-20, D-013). RLS matrix for
 -- world_levels / world_items / world_garages / world_inventory across owner, follower, stranger,
 -- blocked, anon and admin; the level/score guard trigger; the token_ledger.source derivation;
--- the profiles 18+/terms columns; and the eight world* flags seeded OFF. Run via CI's pgTAP job.
+-- the profiles 18+/terms columns; and the nine world* flags seeded OFF (eight from D-077 + `world_story`). Run via CI's pgTAP job.
 
 begin;
 select plan(27);
@@ -82,7 +82,7 @@ select ok(
 select is((select count(*)::int from public.world_levels), 5, 'five garage levels are seeded');
 select is(
   (select count(*)::int from public.feature_flags where key like 'world%' and enabled = false),
-  8, 'all eight world* flags are seeded OFF'
+  9, 'all nine world* flags are seeded OFF (D-077 + world_story, W13)'
 );
 
 -- ---------- anon ----------

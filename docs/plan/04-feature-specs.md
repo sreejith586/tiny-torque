@@ -307,6 +307,20 @@ Runbook (incidents, rollback, restore from PITR, rotating keys), backups verifie
   **Events** `flag.updated`, `report.created`, `report.resolved`, `user.suspended`, `world.host_suspended`, `world.host_reinstated`, `world.host_appeal_noted`
   **Flags** all `world*`
 
+## F-29 Story chapters & the drive map (W13, D-115 / D-116 / D-117)
+
+**Rules**
+
+- A chapter = ordered `quests` rows (`cadence = story`, `chapter`, `step`), one all-time period from the quest epoch; evaluated by `world_story_evaluate` from `domain_events` (same counters and completion path as F-26), live from the consumer on any event a story rule names and on demand from `world_story_sync()` (authenticated, self only, idempotent — the panel / drive page call it on load).
+- `rule.filter` (jsonb object) narrows any quest rule to events whose payload contains it. The finale step counts the chapter's own `quest.completed` events (`chapter`, `final:false`) and grants the chapter item (earned-only, `price null`).
+- Rewards go through `world_quest_complete` → `earn_tokens` (daily ceiling, D-070), season points, `world_inventory`. No new ledger reason, no second balance.
+- Gate: `world_story` AND `world_earn` (both halves: the story pauses under the economy freeze). Chapter n+1 is locked in presentation until n is complete; progress still accrues.
+- `/world/drive`: canvas town (D-115), every place a deep link to an existing screen, the same places as plain links under the canvas; a dark feature is not a place. Keys / d-pad / tap-to-drive; Enter opens the place; reduced motion teleports. Car position in localStorage only.
+- `/world` gains a "Your story" panel (current chapter, steps, finale, Drive button) while `world_story` is on for the viewer.
+  **AC** pgTAP 0035: story rows never in `current_quests()`; sync completes pre-existing steps once (credits, XP, item idempotent); a declined RSVP does not count, a going one does; the finale fires exactly once from the other steps' completions, never its own; a nested consumer fire leaves `mv.earn_rpc` as found; replay keeps story rows and their XP; RLS keeps progress to its owner. Vitest: `buildStory` / `computeStoryProgress` mirror the SQL; the town's doors are unique and mutually reachable, the car never leaves the road, the autopilot reaches a door. Playwright: the story panel on `/world`, the drive page's HUD + places list through the harness; `world-drive` in the theme matrix.
+  **Events** `quest.progressed` (+ `chapter`, `step`), `quest.completed` (+ `chapter`, `step`, `final`), `world.item_granted`; client analytics `world.drive_arrived` (kind only).
+  **Flags** `world_story`, `world_earn`, `world_shop` / `world_meetups` (which places exist)
+
 ## Stretch register (pull in only when a sprint has slack)
 
 Daily quest · Trending sort · Pro profile flair · Follow button + follower counts · Wishlist match notifications · Email notifications via Resend · Seller reply to review · Visual search (camera → candidates → catalogue match → listings) · Undo-toast for delete · Photo URL column in CSV import.

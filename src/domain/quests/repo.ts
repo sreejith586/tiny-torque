@@ -3,7 +3,7 @@
 // 07 P4 / D-071) — nothing in app code ever inserts into quest_progress / season_points or
 // touches token_ledger (D-021).
 import type { Client } from '@/lib/supabase/types';
-import type { CurrentQuestRow, QuestProgressRow, SeasonRow } from './types';
+import type { CurrentQuestRow, QuestProgressRow, QuestRow, SeasonRow } from './types';
 
 /** The 3 daily + 3 weekly quests on offer at `at`, with their period bounds (current_quests()). */
 export async function listCurrentQuests(supabase: Client, at: Date): Promise<CurrentQuestRow[]> {
@@ -81,6 +81,44 @@ export async function listSeasons(supabase: Client): Promise<SeasonRow[]> {
     .order('starts_at', { ascending: false });
   if (error) throw error;
   return data ?? [];
+}
+
+// ---- F-29 story chapters (MV-W13-02) ----
+
+/** Every active story quest (public read of active rows), chapter / step order. */
+export async function listStoryQuests(supabase: Client): Promise<QuestRow[]> {
+  const { data, error } = await supabase
+    .from('quests')
+    .select('*')
+    .eq('cadence', 'story')
+    .eq('active', true)
+    .order('chapter')
+    .order('step');
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** The caller's story-period progress rows (RLS: own rows). */
+export async function listStoryProgress(
+  supabase: Client,
+  userId: string,
+  periodStart: string
+): Promise<QuestProgressRow[]> {
+  const { data, error } = await supabase
+    .from('quest_progress')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('period_start', periodStart);
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** world_story_sync(): the database re-evaluates every story step for the caller and completes
+ *  (and pays) the ones already earned. Returns how many completed just now. Idempotent. */
+export async function syncStory(supabase: Client): Promise<number> {
+  const { data, error } = await supabase.rpc('world_story_sync');
+  if (error) throw error;
+  return data ?? 0;
 }
 
 /** Consecutive UTC days with a first open, ending today (world_login_streak(), own user only). */

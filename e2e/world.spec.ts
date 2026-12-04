@@ -119,11 +119,13 @@ test("world home shows today's quests with progress, streak and season (F-26, fi
   const res = await page.goto('/world?__visual=1');
   test.skip(res?.status() !== 200, 'fixture harness is disabled on production deployments');
   await expect(page.getByText("Today's quests", { exact: true })).toBeVisible();
-  await expect(page.getByRole('progressbar')).toHaveCount(6);
+  // 3 daily + 3 weekly quest bars + the W13 story chapter bar
+  await expect(page.getByRole('progressbar')).toHaveCount(7);
   await expect(
     page.getByRole('progressbar', { name: 'Visit 10 garages this week' })
   ).toHaveAttribute('aria-valuenow', '4');
-  await expect(page.getByText('Done', { exact: true })).toHaveCount(2);
+  // 2 quests done + the 3 story steps the fixture has done (W13)
+  await expect(page.getByText('Done', { exact: true })).toHaveCount(5);
   await expect(page.getByText('3-day streak')).toBeVisible();
   await expect(page.getByText(/Founders' Season · ends .* · 120 season points/)).toBeVisible();
 });
@@ -533,4 +535,47 @@ test('world home lists my clubs (F-22, fixture harness)', async ({ page }) => {
     'href',
     '/world/clubs?__visual=1'
   );
+});
+
+// W13 (F-29): the story panel on /world and the drive map — dark behind `world_story`, rendered
+// with fixtures through the harness. The canvas is painted client-side; the places list under it
+// is the same data as plain links, which is what this smoke checks.
+test('world home shows the current chapter (F-29, fixture harness)', async ({ page }) => {
+  const res = await page.goto('/world?__visual=1');
+  test.skip(res?.status() !== 200, 'fixture harness is disabled on production deployments');
+  await expect(page.getByText('Your story', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'New in town' })).toBeVisible();
+  await expect(page.getByText('Chapter 1 · 3/8')).toBeVisible();
+  await expect(page.getByText('4.Meet the neighbours')).toBeVisible();
+  await expect(page.getByText('Roll into town')).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Drive · Meet the neighbours/ })).toHaveAttribute(
+    'href',
+    '/world/drive?__visual=1'
+  );
+});
+
+test('drive map: canvas, step HUD, places as links (F-29, fixture harness)', async ({ page }) => {
+  const res = await page.goto('/world/drive?__visual=1');
+  test.skip(res?.status() !== 200, 'fixture harness is disabled on production deployments');
+  await expect(page.getByRole('heading', { name: 'Drive' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /Town map/ })).toBeVisible();
+  await expect(page.getByText('Chapter 1 · 3/8')).toBeVisible();
+  await expect(page.getByText('Meet the neighbours · 2/3')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Go: / })).toBeVisible();
+  // the non-canvas path: every place is a plain link
+  const places = page.getByText('Places', { exact: true }).locator('..').getByRole('link');
+  await expect(page.getByRole('link', { name: /Your garage/ })).toHaveAttribute(
+    'href',
+    '/world/garage?__visual=1'
+  );
+  await expect(page.getByRole('link', { name: /Clubhouse/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /World shop/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Workshop/ })).toBeVisible();
+  expect(await places.count()).toBeGreaterThanOrEqual(6);
+  // driving: arrow keys move the car (the HUD stays), Keep-driving dismisses an arrival card
+  await page.getByRole('img', { name: /Town map/ }).focus();
+  await page.keyboard.down('ArrowRight');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Forward' })).toBeVisible();
 });

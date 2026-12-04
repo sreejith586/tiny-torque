@@ -24,6 +24,8 @@ export const WORLD_FLAG_KEYS = [
   'world_races',
   'world_clubs',
   'world_presence',
+  // W13 (F-29): story chapters + the drive map; needs `world`, pays only while `world_earn` is on
+  'world_story',
 ] as const;
 
 export const FLAG_KEYS = [...CORE_FLAG_KEYS, ...WORLD_FLAG_KEYS] as const;

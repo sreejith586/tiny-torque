@@ -1087,6 +1087,72 @@
           "deps": "MV-W03-03"
         }
       ]
+    },
+    {
+      "id": 13,
+      "name": "W13 Story — Chapter 1 \"New in town\" + the drive map",
+      "goal": "The World gets a story: chapters are ordered quest chains paid by the existing earn engine, and a 2.5D town map you drive your own car around, where every place is a screen that already exists (your garage, neighbours' garages, the clubhouse, the shop, the workshop, the market). Pulled ahead of W08 racing (owner's call, 2026-12-04 — same mechanism as D-066). No racing, no presence, no new economy.",
+      "demo": "A founder opens /world, sees Chapter 1 with the steps they already did ticked, taps Drive, drives to a neighbour's garage, visits it, and the step ticks; the chapter completes with the Newcomer plate in their inventory. All six themes at 360 px + 1280 px.",
+      "ships": "`quest_cadence` 'story', Chapter 1 rows, `world_story` flag (OFF), `world_story_sync` RPC, the story panel on /world, /world/drive — all dark behind `world_story`.",
+      "risks": "A canvas screen is new ground for D-027 (D-115 is the explicit exception; the garage scene stays CSS). Credits for a whole chapter in one day clip at the daily ceiling (D-070) — by design. Chapters 2–3 are copy only until W07's meetup rewards and the marketplace bridge are on for the cohort.",
+      "migrations": "0019a world_story_cadence, 0019b world_story_chapter1",
+      "flags": "world_story (seeded, OFF)",
+      "tasks": [
+        {
+          "id": "MV-W13-01",
+          "feature": "F-29",
+          "type": "db",
+          "title": "Migration 0019 story cadence + Chapter 1",
+          "desc": "`quest_cadence` gains `story` (own file: a new enum value cannot be used in the transaction that adds it); `quests.chapter/step`, optional `rule.filter` (jsonb @>), `current_quests()` excludes story, `world_story_evaluate` / `world_story_sync`, consumer saves/restores `mv.earn_rpc` across nested fires, replay leaves story rows; Chapter 1 (8 steps + finale → earned-only `plate_newcomer`); flag `world_story` OFF; pgTAP 0035.",
+          "est": 3,
+          "deps": "MV-W04-01"
+        },
+        {
+          "id": "MV-W13-02",
+          "feature": "F-29",
+          "type": "backend",
+          "title": "domain/quests story view",
+          "desc": "`story.ts` pure (buildStory, computeStoryProgress with filters, jsonContains), `getStory()` (sync RPC + read), `STORY_PERIOD_*`; Vitest mirrors the SQL arithmetic.",
+          "est": 1.5,
+          "deps": "MV-W13-01"
+        },
+        {
+          "id": "MV-W13-03",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "/world/drive — the town map",
+          "desc": "Pure engine (town grid, road BFS, car physics, autopilot, arrival, tap targets) + canvas painter from theme tokens + client map with keyboard / d-pad / tap-to-drive, story HUD, arrival card, reduced-motion teleport, localStorage position; places list as plain links under it; dynamic import (bundle budget).",
+          "est": 5,
+          "deps": "MV-W13-02"
+        },
+        {
+          "id": "MV-W13-04",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "Story panel on /world + copy",
+          "desc": "\"Your story\" panel (current chapter, step rows, finale, Drive button) from the prototype's pieces; chapter copy; fixtures; theme matrix + Playwright smoke.",
+          "est": 2,
+          "deps": "MV-W13-02"
+        },
+        {
+          "id": "MV-W13-05",
+          "feature": "Docs",
+          "type": "docs",
+          "title": "Spec, decisions, PROGRESS-WORLD",
+          "desc": "07 §2.8 Pillar G, 04 F-29, 03 §2.55; D-115 (canvas drive screen), D-116 (story quests), D-117 (screen sign-off); PROGRESS-WORLD.",
+          "est": 1,
+          "deps": "MV-W13-04"
+        },
+        {
+          "id": "MV-W13-06",
+          "feature": "F-29",
+          "type": "ops",
+          "title": "Flip `world_story` for founders; Chapter 2 rows",
+          "desc": "Sreejith: accept D-115…D-117 on the preview, flip `world_story` with `world_earn`; Chapter 2 \"Host night\" quest rows once W07's meetup rewards are on for the cohort (data only, no code).",
+          "est": 1,
+          "deps": "MV-W13-05"
+        }
+      ]
     }
   ]
 }

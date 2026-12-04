@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import CarCard from '@/components/CarCard';
 import WorldQuestsPanel from '@/components/WorldQuestsPanel';
+import WorldStoryPanel from '@/components/WorldStoryPanel';
 import { createClient } from '@/lib/supabase/server';
 import { isFlagEnabled } from '@/domain/flags';
 import { getProfile } from '@/domain/identity';
-import { getQuestBoard, type QuestBoard } from '@/domain/quests';
+import { getQuestBoard, getStory, type QuestBoard, type StoryView } from '@/domain/quests';
 import { listMeetups, type MeetupListItem } from '@/domain/meetups';
 import { listClubs, type ClubListItem } from '@/domain/clubs';
 import { STATUS_LABEL, formatWhen } from '@/components/world/meetups/copy';
@@ -20,6 +21,7 @@ import {
   FIXTURE_MEETUPS,
   FIXTURE_PROFILE,
   FIXTURE_QUEST_BOARD,
+  FIXTURE_STORY,
   FIXTURE_WORLD_OPEN,
   FIXTURE_WORLD_VISITORS,
   isVisualHarness,
@@ -68,6 +70,16 @@ async function loadQuests(sp: SearchParams, userId: string): Promise<QuestBoard 
   return getQuestBoard(supabase, userId).catch((): QuestBoard | null => null);
 }
 
+/** "Your story" (MV-W13-04): null while `world_story` is OFF for this user (D-028 — no section at
+ *  all), otherwise the caller's chapters (the read syncs steps already earned — idempotent).
+ *  Never the reason /world fails. */
+async function loadStory(sp: SearchParams, userId: string): Promise<StoryView | null> {
+  if (isVisualHarness(sp)) return FIXTURE_STORY;
+  const supabase = await createClient();
+  if (!(await isFlagEnabled(supabase, 'world_story', { userId }))) return null;
+  return getStory(supabase, userId).catch((): StoryView | null => null);
+}
+
 /** "Meetups" (MV-W06-03): null while `world_meetups` is OFF for this user (D-028 — no section at
  *  all), otherwise the next two meetups the viewer may see. Never the reason /world fails. */
 async function loadMeetups(sp: SearchParams, userId: string): Promise<MeetupListItem[] | null> {
@@ -99,12 +111,14 @@ export default async function WorldHomePage({
 }) {
   const sp = await searchParams;
   const { own, items } = await loadWorldPage(sp, { next: '/world' });
-  const [social, quests, meetups, clubs] = await Promise.all([
+  const [social, quests, meetups, clubs, story] = await Promise.all([
     loadSocial(sp, own.garage.user_id),
     loadQuests(sp, own.garage.user_id),
     loadMeetups(sp, own.garage.user_id),
     loadClubs(sp, own.garage.user_id),
+    loadStory(sp, own.garage.user_id),
   ]);
+  const driveHref = isVisualHarness(sp) ? '/world/drive?__visual=1' : '/world/drive';
   const clubsHref = isVisualHarness(sp) ? '/world/clubs?__visual=1' : '/world/clubs';
   const featured = own.garage.featured_item_id
     ? (items.find((i) => i.id === own.garage.featured_item_id) ?? null)
@@ -170,6 +184,13 @@ export default async function WorldHomePage({
           </Link>
         </div>
       </div>
+
+      {story && (
+        <>
+          <div className="section-title">Your story</div>
+          <WorldStoryPanel story={story} driveHref={driveHref} />
+        </>
+      )}
 
       <div className="section-title">Recent visitors</div>
       {social.visitors.length === 0 ? (

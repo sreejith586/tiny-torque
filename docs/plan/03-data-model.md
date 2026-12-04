@@ -260,6 +260,14 @@ One row per UTC week (Monday), last 52 weeks: `week_start date`, cohort columns 
 
 ~~0015 `clubs_meetups` (W06)~~ — landed as §2.43–§2.47 (`check_in_meetup()` and the in-person columns stay in 0017). 0016 `races` (W08): `race_stats_versions`, `races`, `race_entries`, `race_results` (immutable), `enter_race()`, `lock_race()`. 0017 `meetups_irl` (W10): `venue_private`, `check_in_meetup()`. 0018 `world_ops` (W11): leaderboard views, cost-guard tables.
 
+### 2.55 Story quests (modify `quests`) — F-29, 0019a / 0019b
+
+- `quest_cadence` + `story` (own migration file: a new enum value cannot be used in the transaction that adds it).
+- `quests.chapter integer`, `quests.step integer` — both set iff `cadence = story` (check), unique `(chapter, step)` among story rows; `rule.filter` optional jsonb object (`@>` on `domain_events.payload`).
+- `quest_progress` story rows use `period_start = 2026-01-05` (the quest epoch; `quest_period_end('story', …) = 2099-01-01`).
+- Functions: `world_story_evaluate(user, at)` (definer, internal), `world_story_sync()` (authenticated, self), `world_earn_consumer` (+ story events, GUC save / restore), `current_quests()` (excludes story), `quest_progress_value` / `quest_completed_at` (+ filter), `world_quest_complete` (+ chapter / step / final in the event), `replay_quest_progress` (skips story rows).
+- Seed: Chapter 1 (`ch1_*`, 9 rows), `world_items.plate_newcomer` (signage, earned-only), flag `world_story` OFF.
+
 ## 3. Functions / triggers / jobs
 
 | Name                                                                                                                                                                                                                                                                                                          | Type                                                                          | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |

@@ -13,6 +13,12 @@ import {
   trackPercent,
   trackStatus,
 } from './season';
+import {
+  buildStory,
+  STORY_PERIOD_START as STORY_START,
+  type StoryQuestDef,
+  type StoryView,
+} from './story';
 import type {
   CurrentQuestRow,
   QuestBoard,
@@ -153,6 +159,59 @@ export async function getQuestBoard(
         }
       : null,
   };
+}
+
+// ---- F-29 story chapters (MV-W13-02, D-116) ----
+export {
+  STORY_PERIOD_START,
+  STORY_PERIOD_END,
+  buildStory,
+  computeStoryProgress,
+  eventMatchesRule,
+  jsonContains,
+  isFinaleRule,
+} from './story';
+export type { ChapterView, StoryQuestDef, StoryStep, StoryView } from './story';
+
+export interface StoryResult extends StoryView {
+  /** Steps the sync completed just now (0 when nothing new, or when sync was skipped). */
+  newlyCompleted: number;
+}
+
+/** The caller's story: chapters with step progress. With `sync` (default) the database first
+ *  re-evaluates every step so actions done before the story existed count on first open — the
+ *  only write on this read path, idempotent and server-side (D-071). The `world_story` flag
+ *  check is the caller's job (route/page), as everywhere; a sync failure degrades to a plain
+ *  read, never to a missing panel. */
+export async function getStory(
+  supabase: Client,
+  userId: string,
+  opts: { sync?: boolean } = {}
+): Promise<StoryResult> {
+  const newlyCompleted =
+    opts.sync === false ? 0 : await repo.syncStory(supabase).catch((): number => 0);
+  const [quests, progress] = await Promise.all([
+    repo.listStoryQuests(supabase),
+    repo.listStoryProgress(supabase, userId, STORY_START),
+  ]);
+  const defs: StoryQuestDef[] = [];
+  for (const q of quests) {
+    const rule = parseQuestRule(q.rule);
+    if (!rule || q.chapter == null || q.step == null) continue; // a malformed seed row is skipped
+    defs.push({
+      key: q.key,
+      chapter: q.chapter,
+      step: q.step,
+      title: q.title,
+      description: q.description ?? null,
+      rule,
+      reward_xp: q.reward_xp,
+      reward_credits: q.reward_credits,
+      reward_item_id: q.reward_item_id ?? null,
+      active: q.active,
+    });
+  }
+  return { ...buildStory(defs, progress), newlyCompleted };
 }
 
 export type {
