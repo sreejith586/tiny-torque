@@ -6,6 +6,12 @@ import type { InboxGroup } from '@/domain/deals';
 import type { NotificationRow } from '@/domain/notifications';
 import type { TokenPackRow, TokenLedgerRow } from '@/domain/tokens';
 import type { QuestBoard, QuestStatus, SeasonRow, SeasonTrackView } from '@/domain/quests';
+import {
+  buildStory,
+  STORY_PERIOD_START,
+  type StoryQuestDef,
+  type StoryResult,
+} from '@/domain/quests';
 import type { DealMessageRow } from '@/domain/messaging';
 import type { ClubDetail, ClubListItem, ClubRow } from '@/domain/clubs';
 import {
@@ -1492,3 +1498,141 @@ export function fixtureClubDetail(slug: string, seat: 'owner' | 'member' | 'visi
 export const FIXTURE_STAFF_CLUBS = [
   { id: FIXTURE_CLUB_ID, slug: 'jdm_club', name: 'JDM Collectors' },
 ];
+
+// ---- W13: story chapters + the drive map (MV-W13-02/03/04, F-29) ----
+/** Chapter 1 as 0019b seeds it (keys, rules, rewards) — the harness story: steps 1–3 done, step
+ *  4 at 2/3, the rest untouched. Built through the real `buildStory`, so the panel and the HUD
+ *  render exactly what the service would hand them. */
+const STORY_DEFS: StoryQuestDef[] = [
+  [
+    'ch1_first_car',
+    1,
+    'Roll into town',
+    'Log the car you’ll drive — scan it or add it by hand.',
+    'item.created',
+    1,
+    20,
+    2,
+  ],
+  [
+    'ch1_claim_shed',
+    2,
+    'Claim your Shed',
+    'Drive to your plot. Every collector starts in a shed.',
+    'world.garage_created',
+    1,
+    15,
+    2,
+  ],
+  [
+    'ch1_park_featured',
+    3,
+    'Park your featured car',
+    'Put a car on the stand in your garage editor.',
+    'world.layout_saved',
+    1,
+    15,
+    2,
+  ],
+  [
+    'ch1_neighbours',
+    4,
+    'Meet the neighbours',
+    'Drive to three open garages and look around.',
+    'world.visited',
+    3,
+    25,
+    3,
+  ],
+  [
+    'ch1_kudos',
+    5,
+    'Rev an engine',
+    'Give kudos to a garage you like.',
+    'world.kudos_given',
+    1,
+    10,
+    2,
+  ],
+  [
+    'ch1_guestbook',
+    6,
+    'Leave a note',
+    'Sign someone’s guestbook.',
+    'world.guestbook_posted',
+    1,
+    10,
+    2,
+  ],
+  [
+    'ch1_clubhouse',
+    7,
+    'Clubhouse night',
+    'Drive to the clubhouse and say you’re going to a meetup.',
+    'meetup.rsvp',
+    1,
+    25,
+    3,
+  ],
+  [
+    'ch1_upgrade',
+    8,
+    'Make it a Garage',
+    'Spend what you’ve earned on level 2.',
+    'world.level_up',
+    1,
+    40,
+    3,
+  ],
+  [
+    'ch1_complete',
+    9,
+    'Chapter 1 complete',
+    'You live here now. The Newcomer plate is yours.',
+    'quest.completed',
+    8,
+    50,
+    5,
+  ],
+].map(([key, step, title, description, event, threshold, reward_xp, reward_credits]) => ({
+  key: key as string,
+  chapter: 1,
+  step: step as number,
+  title: title as string,
+  description: description as string,
+  rule:
+    event === 'quest.completed'
+      ? {
+          kind: 'event_count' as const,
+          event: event as string,
+          threshold: threshold as number,
+          filter: { chapter: 1, final: false },
+        }
+      : { kind: 'event_count' as const, event: event as string, threshold: threshold as number },
+  reward_xp: reward_xp as number,
+  reward_credits: reward_credits as number,
+  reward_item_id: event === 'quest.completed' ? WI(9) : null,
+  active: true,
+}));
+
+const storyDone = (key: string, progress = 1) => ({
+  quest_key: key,
+  period_start: STORY_PERIOD_START,
+  progress,
+  completed_at: '2026-11-20T09:00:00.000Z',
+});
+
+export const FIXTURE_STORY: StoryResult = {
+  ...buildStory(STORY_DEFS, [
+    storyDone('ch1_first_car'),
+    storyDone('ch1_claim_shed'),
+    storyDone('ch1_park_featured'),
+    {
+      quest_key: 'ch1_neighbours',
+      period_start: STORY_PERIOD_START,
+      progress: 2,
+      completed_at: null,
+    },
+  ]),
+  newlyCompleted: 0,
+};
