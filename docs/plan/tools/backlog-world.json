@@ -1219,6 +1219,72 @@
           "deps": "MV-W14-05"
         }
       ]
+    },
+    {
+      "id": 15,
+      "name": "W15 Drive view — the real city in 3D, from behind the wheel",
+      "goal": "The drive map becomes a video-game drive: a chase camera behind your car, real streets and buildings rising around you, sky, fog, lit windows at night — on the same OpenStreetMap district, physics, places and story as W14. Owner's call of 2026-12-04 (\"as similar to a video game… you can actually drive the car through the streets\"). Hand-written WebGL, no library.",
+      "demo": "Open /world/drive: you sit behind your car on Mahatma Gandhi Road, drive down Brigade Road between the buildings, turn into Church Street, tap Mayo Hall and the car routes there; M flips to the painted map and back; dark themes drive at night with lit windows.",
+      "ships": "`components/world/drive/gl/*` (matrices, ear-clipping, mesh builders, tiled city geometry, renderer, chase camera, lighting), DriveMap with the drive view default + the map toggle; D-119. Dark behind `world_story`.",
+      "risks": "Phones: 90k vertices per frame is light for any GPU, but the first build of the city geometry (~5,700 buildings + windows) takes a few hundred ms on load — measure on a real device. Software-GL headless Chromium is not a frame-rate reference (SwiftShader).",
+      "migrations": "—",
+      "flags": "— (rides world_story)",
+      "tasks": [
+        {
+          "id": "MV-W15-01",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "3D maths + mesh builders (pure)",
+          "desc": "`gl/mat.ts` (perspective, lookAt, multiply, invert, ground ray for taps), `gl/mesh.ts` (interleaved buffer, ear-clipping triangulation, extrude with shaded base, flat polygons, ribbons, dashes, discs, boxes, oriented boxes, trees, domes, cylinders); Vitest.",
+          "est": 2.5,
+          "deps": "MV-W14-02"
+        },
+        {
+          "id": "MV-W15-02",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "Tiled city geometry",
+          "desc": "`gl/city3d.ts`: ground, areas, kerbs + carriageways + lane dashes + yellow kerb lines, buildings with kind colours, daytime floor bands / night lit windows, landmark shapes (domes, cornices, towers, glass + helipad, stadium bowls with masts), viaduct deck + parapet + piers, stations, trees — 160 m tiles for distance culling.",
+          "est": 3,
+          "deps": "MV-W15-01"
+        },
+        {
+          "id": "MV-W15-03",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "Renderer, lighting, chase camera",
+          "desc": "`gl/renderer.ts` (one shader: Lambert + hemisphere + fog + emissive; static tiles, dynamic buffer), `gl/lighting.ts` (day / night from the theme), `gl/camera.ts` (chase goal, smoothing, pull-in when the eye would sit in a building; car, vehicle and marker meshes).",
+          "est": 2.5,
+          "deps": "MV-W15-02"
+        },
+        {
+          "id": "MV-W15-04",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "DriveMap: drive view default, map toggle, taps",
+          "desc": "Two canvases, M / button toggle (remembered), ground-ray taps route the car, a stuck car can drive out, saved spots validated with the full footprint; Playwright updated.",
+          "est": 1.5,
+          "deps": "MV-W15-03"
+        },
+        {
+          "id": "MV-W15-05",
+          "feature": "Docs",
+          "type": "docs",
+          "title": "D-119, PROGRESS-WORLD",
+          "desc": "D-119 (3D drive view, no library, supersedes the 2.5D-only line for this screen), 07 §2.8 / 04 F-29 notes, 08 W15 rows.",
+          "est": 0.5,
+          "deps": "MV-W15-04"
+        },
+        {
+          "id": "MV-W15-06",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "Polish: car model, textures, sound",
+          "desc": "A low-poly car per catalogue segment (or the collector's featured car's colour), road texture, shadows, engine sound — only after a real-device check.",
+          "est": 4,
+          "deps": "MV-W15-05"
+        }
+      ]
     }
   ]
 }

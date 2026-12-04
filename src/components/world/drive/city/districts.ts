@@ -38,7 +38,7 @@ export const DISTRICTS: Record<string, DistrictMeta> = {
     id: 'blr-mgroad',
     name: 'Bengaluru · MG Road',
     city: 'Bengaluru',
-    spawn: [360, 190], // on MG Road, by the metro station
+    spawn: [512.9, -62.2], // on Mahatma Gandhi Road (the longest way's midpoint)
     places: {
       id: 'blr-mgroad',
       clubhouse: { id: 'w208693355', name: 'Mayo Hall', kind: 'courthouse' },

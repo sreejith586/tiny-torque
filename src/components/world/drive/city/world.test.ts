@@ -72,9 +72,9 @@ const TOY: District = parseDistrict({
     },
     {
       id: 5,
-      c: 'living_street',
+      c: 'residential',
       n: 'One Way Lane',
-      w: 5,
+      w: 6.5,
       o: 1,
       p: [
         [150, 0],

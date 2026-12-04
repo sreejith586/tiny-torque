@@ -1,11 +1,12 @@
 'use client';
 
-// The drive map (MV-W14-03/04, F-29, D-115 / D-118): a real district (OpenStreetMap, metres) you
-// drive your car around; every place is a real building that deep-links into a screen that
-// already exists, and the story's current step points at one of them. Everything around the
-// canvas is the prototype's pieces (`panel`, `btn-*`, `level-pill`, `muted`, the F-13 progress
-// bar — D-027 rule 12 / D-086). The city engine (city/*) is pure; this file owns loading, input,
-// the frame loop and the HUD.
+// The drive map (MV-W14 / MV-W15, F-29, D-115 / D-118 / D-119): a real district (OpenStreetMap,
+// metres) you drive your car around — by default from a chase camera in 3D (raw WebGL, gl/*),
+// with the 2.5D painted map (city/render.ts) one key away (M). Every place is a real building
+// that deep-links into a screen that already exists, and the story's current step points at one
+// of them. Everything around the canvases is the prototype's pieces (`panel`, `btn-*`,
+// `level-pill`, `muted`, the F-13 progress bar — D-027 rule 12 / D-086). The city engine (city/*)
+// and the mesh builders (gl/*) are pure; this file owns loading, input, the frame loop and the HUD.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -28,8 +29,8 @@ import type { Point } from './city/types';
 import {
   CAR,
   autopilot,
+  blocked,
   buildingAt,
-  insideBounds,
   nearestRoad,
   onRoad,
   routeBetween,
@@ -38,6 +39,21 @@ import {
   type Controls,
   type World,
 } from './city/world';
+import {
+  carMesh,
+  chaseGoal,
+  forwardOf,
+  markerMesh,
+  smoothCamera,
+  vehicleMesh,
+  viewProjection,
+  type ChaseCamera,
+} from './gl/camera';
+import { buildCity, palette3D, type Palette3D } from './gl/city3d';
+import { DAY_LIGHT, NIGHT_LIGHT } from './gl/lighting';
+import { groundHit, mat4Invert } from './gl/mat';
+import { MeshBuffer } from './gl/mesh';
+import { GLRenderer, type StaticTile } from './gl/renderer';
 import { DRIVE_COPY, chapterTitle, stepHint } from '../story/copy';
 
 /** What the server page hands the map (PII-free: names, handles, levels, titles). */
@@ -70,8 +86,11 @@ export interface DriveStory {
   } | null;
 }
 
+type ViewMode = 'drive' | 'map';
+
 const IDLE: Controls = { up: false, down: false, left: false, right: false };
 const ZOOMS = [1.4, 2.0, 2.8] as const;
+const MODE_KEY = 'dc.drive.view';
 
 function posKey(district: string) {
   return `dc.drive.pos.${district}`;
@@ -101,6 +120,14 @@ function savePosition(district: string, car: Car) {
   }
 }
 
+function loadMode(): ViewMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'map' ? 'map' : 'drive';
+  } catch {
+    return 'drive';
+  }
+}
+
 function readThemeBg(el: Element): string {
   // an unset token reads as light (cityPalette treats a non-hex value as day)
   return getComputedStyle(el).getPropertyValue('--bg').trim() || 'light';
@@ -117,9 +144,15 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const glCanvasRef = useRef<HTMLCanvasElement>(null);
   const miniRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const rendererRef = useRef<CityRenderer | null>(null);
+  const glRef = useRef<GLRenderer | null>(null);
+  const tilesRef = useRef<StaticTile[] | null>(null);
+  const pal3dRef = useRef<Palette3D | null>(null);
+  const camRef = useRef<ChaseCamera | null>(null);
+  const dynRef = useRef<MeshBuffer>(new MeshBuffer(1 << 13));
   const minimapRef = useRef<Minimap | null>(null);
   const carRef = useRef<Car | null>(null);
   const controlsRef = useRef<Controls>({ ...IDLE });
@@ -128,8 +161,14 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
   const vehiclesRef = useRef<Vehicle[]>([]);
   const visitedRef = useRef<Set<string>>(new Set());
   const paletteRef = useRef<CityPalette | null>(null);
+  const modeRef = useRef<ViewMode>('drive');
+  const lastVpRef = useRef<Float32Array | null>(null);
 
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [mode, setModeState] = useState<ViewMode>(() =>
+    typeof window !== 'undefined' ? loadMode() : 'drive'
+  );
+  const [glFailed, setGlFailed] = useState(false);
   const [places, setPlaces] = useState<Place[]>([]);
   const [nearby, setNearby] = useState<Place | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -143,6 +182,19 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
       typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 
+  const setMode = useCallback((m: ViewMode) => {
+    modeRef.current = m;
+    setModeState(m);
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  useEffect(() => {
+    modeRef.current = glFailed ? 'map' : mode;
+  }, [mode, glFailed]);
+
   // reduced motion
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -151,7 +203,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
     return () => mq.removeEventListener('change', on);
   }, []);
 
-  // load the district, place the places, spawn the car + traffic
+  // load the district, place the places, spawn the car + traffic, build the 3D city
   useEffect(() => {
     let cancelled = false;
     loadWorld(data.districtId)
@@ -170,8 +222,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         setPlaces(ps);
         const home = ps.find((p) => p.kind === 'home');
         const saved = loadPosition(data.districtId);
-        const ok =
-          saved && insideBounds(world, saved.x, saved.y) && !buildingAt(world, saved.x, saved.y);
+        const ok = saved && !blocked(world, saved.x, saved.y, saved.heading);
         let car: Car;
         if (ok && saved) car = { ...saved, speed: 0 };
         else {
@@ -179,12 +230,16 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
           car = { x: at[0], y: at[1], heading: headingAlong(world, at, 0), speed: 0 };
         }
         carRef.current = car;
+        camRef.current = chaseGoal(car);
         const phone = (wrapRef.current?.clientWidth ?? 800) < 600;
         vehiclesRef.current = spawnVehicles(world, [car.x, car.y], phone ? 22 : 40, 7);
         const canvas = canvasRef.current;
-        paletteRef.current = cityPalette(canvas ? readThemeBg(canvas) : 'light');
-        rendererRef.current = new CityRenderer(world, paletteRef.current, ZOOMS[1]);
+        const pal = cityPalette(canvas ? readThemeBg(canvas) : 'light');
+        paletteRef.current = pal;
+        rendererRef.current = new CityRenderer(world, pal, ZOOMS[1]);
         minimapRef.current = new Minimap(world, 112);
+        pal3dRef.current = palette3D(pal);
+        tilesRef.current = buildCity(world, pal3dRef.current);
         if (data.story?.step)
           setTarget(placeForStep(ps, data.story.step.event, visitedRef.current, [car.x, car.y]));
         setPhase('ready');
@@ -215,6 +270,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
           heading: headingAlong(world, dest, car.heading),
           speed: 0,
         };
+        camRef.current = chaseGoal(carRef.current);
         routeRef.current = null;
         setDismissed(null);
         return;
@@ -250,6 +306,8 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         e.preventDefault();
       } else if (e.code === 'Enter' && nearby) {
         router.push(nearby.href);
+      } else if (e.code === 'KeyM' && !glFailed) {
+        setMode(modeRef.current === 'drive' ? 'map' : 'drive');
       }
     };
     const up = (e: KeyboardEvent) => {
@@ -262,9 +320,9 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [nearby, router]);
+  }, [nearby, router, setMode, glFailed]);
 
-  // zoom
+  // zoom (map view)
   useEffect(() => {
     const r = rendererRef.current;
     if (r) {
@@ -277,15 +335,27 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
   useEffect(() => {
     if (phase !== 'ready') return;
     const canvas = canvasRef.current;
+    const glCanvas = glCanvasRef.current;
     const wrap = wrapRef.current;
     const mini = miniRef.current;
     const world = worldRef.current;
     const renderer = rendererRef.current;
     const minimap = minimapRef.current;
-    if (!canvas || !wrap || !world || !renderer || !minimap) return;
+    if (!canvas || !glCanvas || !wrap || !world || !renderer || !minimap) return;
     const ctx = canvas.getContext('2d');
     const mctx = mini?.getContext('2d') ?? null;
     if (!ctx) return;
+    // WebGL: created once; if it fails, the map view carries on
+    if (!glRef.current && !glFailed) {
+      try {
+        const gl = new GLRenderer(glCanvas);
+        gl.setStatic(tilesRef.current ?? []);
+        glRef.current = gl;
+      } catch {
+        // WebGL unavailable (old device, blocked context): the painted map carries on
+        void Promise.resolve().then(() => setGlFailed(true));
+      }
+    }
     let raf = 0;
     let last = performance.now();
     let lastSave = last;
@@ -305,6 +375,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
       canvas.style.width = `${view.width}px`;
       canvas.style.height = `${view.height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      glRef.current?.resize(view.width, view.height, Math.min(1.5, dpr));
       if (mini && mctx) {
         mini.width = 112 * dpr;
         mini.height = 112 * dpr;
@@ -316,9 +387,9 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
     ro.observe(wrap);
     const placesNow = places;
     const stepEvent = data.story?.step?.event ?? null;
-
     const stats = { frames: 0, ms: 0 };
     const debug = process.env.NODE_ENV !== 'production';
+
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -381,19 +452,79 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
             renderer.pal = pal;
             renderer.invalidate();
             minimap.invalidate();
+            pal3dRef.current = palette3D(pal);
+            tilesRef.current = buildCity(world, pal3dRef.current);
+            glRef.current?.setStatic(tilesRef.current);
           }
         }
-        renderer.frame(ctx, view, dpr, {
-          car: next,
-          vehicles: vehiclesRef.current,
-          places: placesNow,
-          nearby: here,
-          target: stepTarget,
-          route: routeRef.current?.path ?? null,
-          t: now,
-          reducedMotion,
-          roadName: null,
-        });
+        const pal3d = pal3dRef.current;
+        const gl = glRef.current;
+        if (modeRef.current === 'drive' && gl && pal3d) {
+          canvas.style.visibility = 'hidden';
+          glCanvas.style.visibility = 'visible';
+          const goal = chaseGoal(next);
+          if (buildingAt(world, goal.eye[0], goal.eye[2])) {
+            // the camera would be inside a building: come in close, then look from above
+            const fx = Math.cos(next.heading);
+            const fz = Math.sin(next.heading);
+            let placed = false;
+            for (const back of [7, 4.5, 2.5]) {
+              const ex = next.x - fx * back;
+              const ez = next.y - fz * back;
+              if (!buildingAt(world, ex, ez)) {
+                goal.eye = [ex, 3.2 + (7 - back) * 0.4, ez];
+                placed = true;
+                break;
+              }
+            }
+            if (!placed) goal.eye = [next.x - fx * 1.5, 9, next.y - fz * 1.5];
+          }
+          const cam = smoothCamera(camRef.current ?? goal, goal, dt);
+          camRef.current = cam;
+          const vp = viewProjection(cam, gl.aspect);
+          lastVpRef.current = vp;
+          const dyn = dynRef.current;
+          dyn.reset();
+          carMesh(dyn, next, pal3d);
+          for (const v of vehiclesRef.current) {
+            if (Math.hypot(v.x - next.x, v.y - next.y) > 420) continue;
+            vehicleMesh(dyn, v, pal3d);
+          }
+          if (stepTarget)
+            markerMesh(
+              dyn,
+              stepTarget.door[0],
+              stepTarget.door[1],
+              now,
+              pal3d.kerbYellow,
+              reducedMotion
+            );
+          if (here) markerMesh(dyn, here.door[0], here.door[1], now, pal3d.playerCabin, true);
+          const light = pal3d.night ? NIGHT_LIGHT : DAY_LIGHT;
+          gl.viewDistance = light.fogFar + 90;
+          const drawn = gl.frame(vp, cam.eye, forwardOf(cam), light, dyn.slice(), dyn.count);
+          if (debug)
+            (window as unknown as { __gl?: unknown }).__gl = {
+              drawn,
+              cam,
+              car: next,
+              aspect: gl.aspect,
+            };
+        } else {
+          canvas.style.visibility = 'visible';
+          glCanvas.style.visibility = 'hidden';
+          renderer.frame(ctx, view, dpr, {
+            car: next,
+            vehicles: vehiclesRef.current,
+            places: placesNow,
+            nearby: here,
+            target: stepTarget,
+            route: routeRef.current?.path ?? null,
+            t: now,
+            reducedMotion,
+            roadName: null,
+          });
+        }
         if (mctx && paletteRef.current)
           minimap.draw(mctx, paletteRef.current, next, placesNow, stepTarget);
         if (debug) {
@@ -402,8 +533,8 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
           (window as unknown as { __drive?: unknown }).__drive = {
             frameMs: stats.ms / stats.frames,
             frames: stats.frames,
-            bakes: renderer.stats.bakes,
-            bakeMs: renderer.stats.bakeMs,
+            mode: modeRef.current,
+            tiles: tilesRef.current?.length ?? 0,
             vehicles: vehiclesRef.current.length,
           };
         }
@@ -416,22 +547,21 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
       ro.disconnect();
       if (carRef.current) savePosition(data.districtId, carRef.current);
     };
-  }, [phase, places, reducedMotion, data.districtId, data.story]);
+  }, [phase, places, reducedMotion, data.districtId, data.story, glFailed]);
 
-  // taps on the canvas: a place (its building or near its door) → drive there; a road → go there
-  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const car = carRef.current;
-    const canvas = canvasRef.current;
+  // dispose WebGL on unmount
+  useEffect(
+    () => () => {
+      glRef.current?.dispose();
+      glRef.current = null;
+    },
+    []
+  );
+
+  /** A tap: a place (its building or near its door) → drive there; a road → go there. */
+  const tapWorld = (wx: number, wy: number) => {
     const world = worldRef.current;
-    const renderer = rendererRef.current;
-    if (!car || !canvas || !world || !renderer) return;
-    const r = canvas.getBoundingClientRect();
-    const [wx, wy] = renderer.worldAt(
-      car,
-      { width: r.width, height: r.height },
-      e.clientX - r.left,
-      e.clientY - r.top
-    );
+    if (!world) return;
     const hitBuilding = buildingAt(world, wx, wy);
     const place =
       places.find((p) => p.building === hitBuilding) ??
@@ -439,6 +569,35 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
       null;
     if (place) driveTo(place);
     else if (nearestRoad(world, wx, wy, 30)) driveTo(null, [wx, wy]);
+  };
+
+  const onMapPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const car = carRef.current;
+    const canvas = canvasRef.current;
+    const renderer = rendererRef.current;
+    if (!car || !canvas || !renderer) return;
+    const r = canvas.getBoundingClientRect();
+    const [wx, wy] = renderer.worldAt(
+      car,
+      { width: r.width, height: r.height },
+      e.clientX - r.left,
+      e.clientY - r.top
+    );
+    tapWorld(wx, wy);
+    canvas.focus();
+  };
+
+  const onDrivePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = glCanvasRef.current;
+    const vp = lastVpRef.current;
+    if (!canvas || !vp) return;
+    const r = canvas.getBoundingClientRect();
+    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    const ny = 1 - ((e.clientY - r.top) / r.height) * 2;
+    const inv = mat4Invert(vp);
+    if (!inv) return;
+    const hit = groundHit(inv, nx, ny);
+    if (hit) tapWorld(hit[0], hit[1]);
     canvas.focus();
   };
 
@@ -462,6 +621,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
 
   const story = data.story;
   const showCard = nearby && dismissed !== nearby.id;
+  const driveView = mode === 'drive' && !glFailed;
 
   return (
     <div>
@@ -539,12 +699,32 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         }}
       >
         <canvas
+          ref={glCanvasRef}
+          role="img"
+          aria-label={`${meta.name}, drive view: ${places.length} places. Your car: ${data.car.label}.`}
+          tabIndex={0}
+          onPointerDown={onDrivePointerDown}
+          style={{
+            display: 'block',
+            position: 'absolute',
+            inset: 0,
+            outline: 'none',
+            cursor: 'pointer',
+          }}
+        />
+        <canvas
           ref={canvasRef}
           role="img"
           aria-label={`${meta.name} map: ${places.length} places. Your car: ${data.car.label}.`}
           tabIndex={0}
-          onPointerDown={onPointerDown}
-          style={{ display: 'block', outline: 'none', cursor: 'pointer' }}
+          onPointerDown={onMapPointerDown}
+          style={{
+            display: 'block',
+            position: 'absolute',
+            inset: 0,
+            outline: 'none',
+            cursor: 'pointer',
+          }}
         />
 
         {phase !== 'ready' && (
@@ -576,6 +756,17 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
           >
             <span className="level-pill">{meta.name}</span>
             {roadName && <span className="level-pill">On {roadName}</span>}
+            {!glFailed && (
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '4px 10px', fontSize: 12, width: 'auto' }}
+                onClick={() => setMode(driveView ? 'map' : 'drive')}
+                aria-pressed={!driveView}
+              >
+                {driveView ? DRIVE_COPY.toMap : DRIVE_COPY.toDrive}
+              </button>
+            )}
           </div>
         )}
 
@@ -688,38 +879,40 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
           </button>
         </div>
 
-        <div
-          aria-label="Zoom"
-          style={{
-            position: 'absolute',
-            left: 10,
-            bottom: showCard ? 118 : 10,
-            display: 'flex',
-            gap: 4,
-            transition: 'bottom 160ms',
-          }}
-        >
-          <button
-            type="button"
-            className="btn-secondary"
-            aria-label="Zoom out"
-            style={padStyle}
-            onClick={() => setZoom((z) => Math.max(0, z - 1))}
-            disabled={zoom === 0}
+        {!driveView && (
+          <div
+            aria-label="Zoom"
+            style={{
+              position: 'absolute',
+              left: 10,
+              bottom: showCard ? 118 : 10,
+              display: 'flex',
+              gap: 4,
+              transition: 'bottom 160ms',
+            }}
           >
-            −
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            aria-label="Zoom in"
-            style={padStyle}
-            onClick={() => setZoom((z) => Math.min(ZOOMS.length - 1, z + 1))}
-            disabled={zoom === ZOOMS.length - 1}
-          >
-            +
-          </button>
-        </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              aria-label="Zoom out"
+              style={padStyle}
+              onClick={() => setZoom((z) => Math.max(0, z - 1))}
+              disabled={zoom === 0}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              aria-label="Zoom in"
+              style={padStyle}
+              onClick={() => setZoom((z) => Math.min(ZOOMS.length - 1, z + 1))}
+              disabled={zoom === ZOOMS.length - 1}
+            >
+              +
+            </button>
+          </div>
+        )}
       </div>
       <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
         {reducedMotion ? DRIVE_COPY.reducedMotion : DRIVE_COPY.controls}

@@ -561,7 +561,8 @@ test('drive map: canvas, step HUD, places as links (F-29 / W14, fixture harness)
   test.skip(res?.status() !== 200, 'fixture harness is disabled on production deployments');
   await expect(page.getByRole('heading', { name: 'Drive' })).toBeVisible();
   // the district file is fetched client-side; the places list appears once it is indexed
-  await expect(page.getByRole('img', { name: /MG Road map/ })).toBeVisible();
+  // two canvases: the 3D drive view (default) and the painted map (M); one of them is visible
+  await expect(page.getByRole('img', { name: /MG Road/ }).first()).toBeAttached();
   await expect(page.getByText('Bengaluru · MG Road', { exact: true })).toBeVisible({
     timeout: 20_000,
   });
@@ -581,7 +582,10 @@ test('drive map: canvas, step HUD, places as links (F-29 / W14, fixture harness)
   expect(await places.count()).toBeGreaterThanOrEqual(6);
   await expect(page.getByText(/Map data © OpenStreetMap contributors/)).toBeVisible();
   // driving: arrow keys move the car (the HUD stays)
-  await page.getByRole('img', { name: /MG Road map/ }).focus();
+  await page
+    .getByRole('img', { name: /MG Road/ })
+    .first()
+    .focus();
   await page.keyboard.down('ArrowRight');
   await page.waitForTimeout(400);
   await page.keyboard.up('ArrowRight');

@@ -111,6 +111,13 @@ export function garageCandidates(world: World): Building[] {
     const c = world.buildingCentroid.get(b)!;
     const road = nearestRoad(world, c[0], c[1], 40);
     if (!road) continue;
+    // a garage opens onto a street a car can actually use: not a lane, not a footpath
+    if (
+      road.seg.road.w < 6.5 ||
+      road.seg.road.c === 'living_street' ||
+      road.seg.road.c === 'pedestrian'
+    )
+      continue;
     out.push([b, a]);
   }
   // stable order independent of file order: by id
