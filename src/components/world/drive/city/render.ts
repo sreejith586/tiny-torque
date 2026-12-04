@@ -18,6 +18,8 @@ const ISO_X = Math.SQRT1_2; // cos 45°
 const ISO_Y = Math.SQRT1_2 * 0.5; // sin 45° × 0.5 (the 2:1 squash)
 const H = 0.8; // vertical exaggeration per metre of height
 const DECK = 12; // metro viaduct deck height, metres
+const BAKE_X = 2.2; // the static bitmap is this many viewports wide / tall
+const BAKE_DPR = 1.5; // device pixels per CSS pixel the bitmap is painted at (blit cost)
 
 export interface Viewport {
   width: number;
@@ -93,16 +95,20 @@ export class CityRenderer {
 
   private needsBake(car: Car, view: Viewport, dpr: number): boolean {
     const b = this.bake;
-    if (!b || b.dpr !== dpr || b.S !== this.S) return true;
-    if (b.w < view.width * 3 || b.h < view.height * 3) return true;
+    if (!b || b.dpr !== Math.min(dpr, BAKE_DPR) || b.S !== this.S) return true;
+    if (b.w < view.width * BAKE_X || b.h < view.height * BAKE_X) return true;
     const [cx, cy] = iso(this.S, car.x, car.y);
     const [bx, by] = iso(this.S, b.cx, b.cy);
-    return Math.abs(cx - bx) > view.width * 0.9 || Math.abs(cy - by) > view.height * 0.9;
+    return (
+      Math.abs(cx - bx) > view.width * (BAKE_X - 1) * 0.45 ||
+      Math.abs(cy - by) > view.height * (BAKE_X - 1) * 0.45
+    );
   }
 
   private rebake(car: Car, view: Viewport, dpr: number): void {
-    const w = Math.ceil(view.width * 3);
-    const h = Math.ceil(view.height * 3);
+    const w = Math.ceil(view.width * BAKE_X);
+    const h = Math.ceil(view.height * BAKE_X);
+    dpr = Math.min(dpr, BAKE_DPR);
     const canvas = this.bake?.canvas ?? document.createElement('canvas');
     canvas.width = Math.ceil(w * dpr);
     canvas.height = Math.ceil(h * dpr);
@@ -578,9 +584,17 @@ export class CityRenderer {
   // per frame
   // -------------------------------------------------------------------------------------------
 
+  /** Last bake duration (ms) and the number of bakes — a dev-only perf readout. */
+  stats = { bakes: 0, bakeMs: 0 };
+
   frame(ctx: CanvasRenderingContext2D, view: Viewport, dpr: number, s: FrameState): void {
     const { pal } = this;
-    if (this.needsBake(s.car, view, dpr)) this.rebake(s.car, view, dpr);
+    if (this.needsBake(s.car, view, dpr)) {
+      const t0 = performance.now();
+      this.rebake(s.car, view, dpr);
+      this.stats.bakes++;
+      this.stats.bakeMs = performance.now() - t0;
+    }
     const bake = this.bake!;
     const [ox, oy] = this.camera(s.car, view);
     const [bx, by] = iso(this.S, bake.cx, bake.cy);
@@ -761,7 +775,7 @@ export class CityRenderer {
     );
     ctx.fill();
     if (v.kind === 'bus')
-      this.box(ctx, P, v.x, v.y, v.heading, 6, 1.25, 3.2, pal.bmtcBlue, '#f2f2f2');
+      this.box(ctx, P, v.x, v.y, v.heading, 6, 1.25, 3.2, pal.bmtcBlue, pal.busWhite);
     else if (v.kind === 'auto')
       this.box(
         ctx,
@@ -772,7 +786,7 @@ export class CityRenderer {
         1.3,
         0.65,
         1.7,
-        pal.autoBlack === '#1c1c1c' && v.v % 3 === 0 ? pal.autoGreen : pal.autoBlack,
+        v.v % 3 === 0 ? pal.autoGreen : pal.autoBlack,
         pal.autoYellow
       );
     else
@@ -797,7 +811,18 @@ export class CityRenderer {
     ctx.beginPath();
     ctx.ellipse(sx, sy + 1, 3.2 * this.S, 1.5 * this.S, 0, 0, Math.PI * 2);
     ctx.fill();
-    this.box(ctx, P, car.x, car.y, car.heading, CAR.halfL, CAR.halfW, 1.3, '#b84509', '#f6f1e7');
+    this.box(
+      ctx,
+      P,
+      car.x,
+      car.y,
+      car.heading,
+      CAR.halfL,
+      CAR.halfW,
+      1.3,
+      pal.playerCar,
+      pal.playerCabin
+    );
     // cabin + headlights
     this.box(
       ctx,
@@ -808,8 +833,8 @@ export class CityRenderer {
       0.9,
       0.75,
       1.0,
-      '#8a3407',
-      '#f6f1e7'
+      pal.glassShade,
+      pal.playerCabin
     );
     const [hx, hy] = P(
       car.x + Math.cos(car.heading) * CAR.halfL,
@@ -936,7 +961,7 @@ export class Minimap {
     ctx.lineTo(cx + Math.cos(car.heading + 2.5) * 4, cy + Math.sin(car.heading + 2.5) * 4);
     ctx.lineTo(cx + Math.cos(car.heading - 2.5) * 4, cy + Math.sin(car.heading - 2.5) * 4);
     ctx.closePath();
-    ctx.fillStyle = '#b84509';
+    ctx.fillStyle = pal.playerCar;
     ctx.fill();
     ctx.strokeStyle = pal.label;
     ctx.lineWidth = 1;

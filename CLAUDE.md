@@ -76,6 +76,7 @@ pnpm gen:types       # supabase gen types (local stack) → src/types/supabase.t
 DATABASE_URL=… bash scripts/db-validate.sh && DATABASE_URL=…/mv_validate pnpm gen:types:db   # no-Docker path (script adds sslmode=disable)
 bash docs/plan/tools/guard.sh        # decision guard (also in CI)
 python3 docs/plan/tools/render.py    # regenerate 05-sprint-plan.md + backlog.csv from backlog.json
+node scripts/osm-district.mjs --id blr-mgroad --bbox S,W,N,E --origin lat,lon   # drive-map district from OpenStreetMap → public/world/districts/ (D-118)
 supabase start | stop | db reset | db diff -f <name> | test db
 supabase functions serve ai-scan --env-file supabase/.env.local
 ```
