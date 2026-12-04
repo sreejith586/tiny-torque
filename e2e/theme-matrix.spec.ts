@@ -58,6 +58,7 @@ const ROUTES: Array<{ name: string; path: string; harness?: boolean }> = [
   { name: 'world-garage', path: '/world/garage', harness: true },
   { name: 'world-shop', path: '/world/shop', harness: true },
   { name: 'world-season', path: '/world/season', harness: true },
+  { name: 'world-drive', path: '/world/drive', harness: true },
   { name: 'legal-terms', path: '/legal/terms' },
   { name: 'legal-offline-deals', path: '/legal/offline-deals' },
   { name: 'legal-abuse', path: '/legal/abuse' },

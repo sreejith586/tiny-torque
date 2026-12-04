@@ -96,6 +96,13 @@ Features are grouped into pillars. Each pillar lists what it does, which TinyTor
 - `/world/shop`: decor, themes, garage levels, tunes, consumables (spotlight: 24 h placement on the "Open garages" page, labelled "Spotlight"). Prices are data rows. "Earned-only" items are visible but not purchasable.
 - `/tokens` (exists) gains a "What credits buy in the World" section. `/tokens/history` shows World reasons.
 
+### 2.8 Pillar G — Story & the drive map (W13, added 2026-12-04, D-115 / D-116)
+
+- **The story is a quest chain.** A chapter is a set of ordered `quests` rows with `cadence = story` (one all-time period), evaluated from `domain_events` by the same consumer and paid by the same `world_quest_complete` as daily / weekly quests — credits under the daily ceiling, XP as season points, the chapter's finale grants an earned-only item. Nothing is a second progression system (P1, P4). Steps a collector already did before the story existed count on first open (`world_story_sync`).
+- **Chapter 1 "New in town"**: add a car → claim your Shed → park your featured car → visit three garages → kudos → guestbook → RSVP to a meetup → level 2 → finale (Newcomer plate). Chapter 2 "Host night" (theme the garage, host a meetup with attendees, bring a showcase car, best-in-show) and Chapter 3 "Sunday market" (list, receive an offer, complete a deal, park the car you got) are data rows once their features are on for the cohort; Chapter 4 "Real roads" waits for W5.
+- **The drive map** (`/world/drive`) is a 2.5D isometric town on a canvas (the one exception to §5.1, D-115): your plot, neighbours' plots filled from open garages, the clubhouse (meetups), the World shop, the workshop (scan / add) and the Sunday market (marketplace). Every place is a deep link into an existing screen — the map is a navigation layer, not a second implementation. Drive with keys, a d-pad or tap-to-drive; arriving opens the place's card; the current story step points at a place. No racing, no presence, no traffic, no fail state, no real-city geography. Position is browser-local; story progress is server-side.
+- **Flag** `world_story` (with `world_earn`: a frozen economy pauses the story).
+
 ### 2.7 Explicitly out, always (not "later")
 
 Cash-out or redemption of credits · P2P transfer or gifting of credits · tipping · prize pools or any credit payout tied to a paid entry · purchasable random crates / gacha / loot boxes · real-money prizes · NFTs, blockchain, tradeable items · ranking boosts that are not labelled · collecting payment for in-person events · showing another user's PII (phone, exact location, email).
@@ -171,7 +178,7 @@ Sinks ÷ sources (target > 1.2 for active users) · % of spend that is earned vs
 
 ### 5.1 Rendering approach
 
-- Garage page = a layered illustrated scene (background by theme, decor layers, car cards placed in slots). Built from CSS layers and existing `CarCard`/panel patterns; the layout document maps slots to screen anchors per breakpoint. No canvas, no WebGL in phases W1–W5.
+- Garage page = a layered illustrated scene (background by theme, decor layers, car cards placed in slots). Built from CSS layers and existing `CarCard`/panel patterns; the layout document maps slots to screen anchors per breakpoint. No canvas, no WebGL in phases W1–W5 — **except the drive map (`/world/drive`, W13, D-115): a hand-written 2D canvas painted from theme tokens, the garage scene itself stays CSS.**
 - Motion only from the `garage-log-147.html` register already ported (press, spinner, progress fill). Race replay is a progress-bar style lane view, not an animation engine.
 - All six themes at 360 px and 1280 px, same bottom nav, side rail at ≥ 1440 px (D-053).
 
