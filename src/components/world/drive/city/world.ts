@@ -282,7 +282,8 @@ export function onRoad(world: World, x: number, y: number): RoadFix | null {
   return fix.d <= fix.seg.road.w / 2 + 2.5 ? fix : null;
 }
 
-function blocked(world: World, x: number, y: number, heading: number): boolean {
+/** Would the car's footprint (or its centre) sit inside a building or outside the district? */
+export function blocked(world: World, x: number, y: number, heading: number): boolean {
   if (!insideBounds(world, x, y)) return true;
   const c = Math.cos(heading);
   const s = Math.sin(heading);
@@ -321,7 +322,10 @@ export function stepCar(world: World, car: Car, controls: Controls, dt: number):
   }
   const nx = x + Math.cos(heading) * speed * dt;
   const ny = y + Math.sin(heading) * speed * dt;
-  if (!blocked(world, nx, ny, heading)) {
+  // already overlapping something (a stale saved spot, a door hard against a wall): let the car
+  // drive out instead of pinning it there forever
+  const stuck = blocked(world, x, y, heading);
+  if (stuck || !blocked(world, nx, ny, heading)) {
     x = nx;
     y = ny;
   } else if (!blocked(world, nx, y, heading) && Math.abs(nx - x) > 1e-4) {
