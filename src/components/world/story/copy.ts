@@ -61,7 +61,7 @@ export function stepHint(event: string): string {
 
 export const DRIVE_COPY = {
   heading: 'Drive',
-  sub: 'Your car, your town. Drive to a place and press Enter, or tap where you want to go.',
+  sub: 'Your car, real streets. Drive to a place and press Enter, or tap where you want to go.',
   controls: 'Arrow keys or WASD to drive · Enter to go in · tap a place to drive there',
   keepDriving: 'Keep driving',
   storyDone: 'Every chapter is done — keep driving, the town keeps moving.',
@@ -70,4 +70,6 @@ export const DRIVE_COPY = {
   go: 'Go',
   reducedMotion: 'Reduced motion is on: tapping a place takes you straight there.',
   emptyPlot: 'For sale',
+  loading: 'Loading the streets…',
+  loadError: 'The map could not load. Check your connection and reload.',
 } as const;

@@ -9,10 +9,11 @@ import { getStory, type StoryView } from '@/domain/quests';
 import { listOpenGarages, type WorldOpenGarageRow } from '@/domain/world';
 import DriveMapLoader from '@/components/world/drive/DriveMapLoader';
 import type { DriveStory, DriveWorldData } from '@/components/world/drive/DriveMap';
-import { parseTown, placeTown } from '@/components/world/drive/engine';
+import { DEFAULT_DISTRICT, DISTRICTS } from '@/components/world/drive/city/districts';
 import { DRIVE_COPY } from '@/components/world/story/copy';
 import {
   FIXTURE_MEETUPS,
+  FIXTURE_PROFILE,
   FIXTURE_STORY,
   FIXTURE_WORLD_OPEN,
   isVisualHarness,
@@ -50,10 +51,11 @@ function toDriveStory(story: StoryView | null): DriveStory | null {
   };
 }
 
-// /world/drive (MV-W13-03/04, F-29, D-115 / D-117 proposed): the town you drive around. Gate =
-// session → `world` (loadWorldPage) → `world_story` (404 while dark, D-028); the fixture harness
-// renders it without either. Neighbours = open garages near you first, then everywhere, up to the
-// plots the town has; the clubhouse / shop only appear while their flags are on for the viewer.
+// /world/drive (MV-W13-03 → MV-W14-03, F-29, D-115 / D-118): a real district you drive around.
+// Gate = session → `world` (loadWorldPage) → `world_story` (404 while dark, D-028); the fixture
+// harness renders it without either. The district file itself is a static asset the client
+// fetches; the page only decides WHO is on the map (neighbours = open garages near you first,
+// then everywhere) and which civic places the viewer's flags open.
 export default async function WorldDrivePage({
   searchParams,
 }: {
@@ -64,12 +66,16 @@ export default async function WorldDrivePage({
   const { own, items } = await loadWorldPage(sp, { next: '/world/drive' });
   const userId = own.garage.user_id;
   const sfx = harness ? '?__visual=1' : '';
+  const districtId =
+    typeof sp.district === 'string' && sp.district in DISTRICTS ? sp.district : DEFAULT_DISTRICT;
 
   let flags = { shop: true, meetups: true, market: true };
   let story: StoryView | null = FIXTURE_STORY;
   let open: WorldOpenGarageRow[] = FIXTURE_WORLD_OPEN;
   let meetups: MeetupListItem[] = FIXTURE_MEETUPS;
+  let viewerId = FIXTURE_PROFILE.id;
   if (!harness) {
+    viewerId = userId;
     const supabase = await createClient();
     const ctx = { userId };
     const [storyOn, shopOn, meetupsOn] = await Promise.all([
@@ -111,6 +117,8 @@ export default async function WorldDrivePage({
     items[0] ??
     null;
   const data: DriveWorldData = {
+    districtId,
+    viewerId,
     home: { name: own.garage.name, level: own.level.level },
     car: { label: featured ? `${featured.brand} ${featured.model ?? ''}`.trim() : 'No car yet' },
     neighbours: open
@@ -133,15 +141,6 @@ export default async function WorldDrivePage({
     story: toDriveStory(story),
     hrefSuffix: sfx,
   };
-  // the same places the map draws, as plain links: the non-canvas path (screen readers, keyboard
-  // users who would rather not drive, Playwright)
-  const places = placeTown(parseTown(), {
-    home: data.home,
-    neighbours: data.neighbours,
-    meetups: data.meetups,
-    flags: data.flags,
-    hrefSuffix: sfx,
-  });
 
   return (
     <main style={{ padding: '20px 16px', flex: 1 }}>
@@ -150,24 +149,6 @@ export default async function WorldDrivePage({
 
       <DriveMapLoader data={data} />
 
-      <div className="section-title">{DRIVE_COPY.places}</div>
-      <div className="panel">
-        {places.map((p) => (
-          <Link key={p.id} href={p.href} className="toggle-row" style={{ textDecoration: 'none' }}>
-            <span>
-              <span style={{ display: 'block', fontWeight: 600 }}>{p.label}</span>
-              {p.subtitle && (
-                <span className="muted" style={{ display: 'block', fontSize: 12 }}>
-                  {p.subtitle}
-                </span>
-              )}
-            </span>
-            <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-              {p.action}
-            </span>
-          </Link>
-        ))}
-      </div>
       <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
         <Link href={`/world${sfx}`}>Back to Collectors World</Link>
       </p>
