@@ -41,6 +41,10 @@ export interface CityPalette {
   autoBlack: string;
   autoGreen: string;
   carColours: string[];
+  /** The player's car (the app's accent, kept constant across themes so it reads on every map). */
+  playerCar: string;
+  playerCabin: string;
+  busWhite: string;
   shadow: string;
   label: string;
   labelBg: string;
@@ -85,6 +89,9 @@ const DAY: CityPalette = {
   autoBlack: '#1c1c1c',
   autoGreen: '#2f8f46',
   carColours: ['#d8d6cf', '#9a9a96', '#3a3a3a', '#b84509', '#2d5c8a', '#c9c3a6', '#8c2d2d'],
+  playerCar: '#b84509',
+  playerCabin: '#f6f1e7',
+  busWhite: '#f2f2f2',
   shadow: 'rgba(30, 24, 18, 0.22)',
   label: '#2a2420',
   labelBg: 'rgba(255, 252, 245, 0.88)',
@@ -95,10 +102,10 @@ const DAY: CityPalette = {
 const NIGHT: CityPalette = {
   ...DAY,
   ground: '#1a1d22',
-  asphalt: '#2b2d31',
-  asphaltLane: '#33363a',
-  laneLine: '#6b6a5f',
-  kerb: '#4a4b4a',
+  asphalt: '#303236',
+  asphaltLane: '#393c41',
+  laneLine: '#7a796c',
+  kerb: '#55565a',
   paver: '#3d3f42',
   park: '#2b4a2c',
   pitch: '#2f4f30',
@@ -106,11 +113,11 @@ const NIGHT: CityPalette = {
   water: '#2a3b4a',
   canopy: ['#203a20', '#264426', '#2b4b25', '#5a2a1f', '#3d3860', '#5c4650'],
   trunk: '#2e2620',
-  wallCream: '#4b4a46',
-  wallOchre: '#4d4838',
-  wallGrey: '#45474a',
-  wallShade: '#35373a',
-  roofSlab: '#3b3d40',
+  wallCream: '#5e5c56',
+  wallOchre: '#605a46',
+  wallGrey: '#55585c',
+  wallShade: '#42454a',
+  roofSlab: '#4a4c50',
   roofTile: '#4a2a22',
   edge: '#2a2a2a',
   granite: '#5e5d58',

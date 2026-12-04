@@ -102,7 +102,8 @@ function savePosition(district: string, car: Car) {
 }
 
 function readThemeBg(el: Element): string {
-  return getComputedStyle(el).getPropertyValue('--bg').trim() || '#f6f1e7';
+  // an unset token reads as light (cityPalette treats a non-hex value as day)
+  return getComputedStyle(el).getPropertyValue('--bg').trim() || 'light';
 }
 
 function headingAlong(world: World, at: Point, fallback: number): number {
@@ -181,7 +182,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         const phone = (wrapRef.current?.clientWidth ?? 800) < 600;
         vehiclesRef.current = spawnVehicles(world, [car.x, car.y], phone ? 22 : 40, 7);
         const canvas = canvasRef.current;
-        paletteRef.current = cityPalette(canvas ? readThemeBg(canvas) : '#f6f1e7');
+        paletteRef.current = cityPalette(canvas ? readThemeBg(canvas) : 'light');
         rendererRef.current = new CityRenderer(world, paletteRef.current, ZOOMS[1]);
         minimapRef.current = new Minimap(world, 112);
         if (data.story?.step)
@@ -316,9 +317,12 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
     const placesNow = places;
     const stepEvent = data.story?.step?.event ?? null;
 
+    const stats = { frames: 0, ms: 0 };
+    const debug = process.env.NODE_ENV !== 'production';
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      const f0 = debug ? performance.now() : 0;
       const car = carRef.current;
       if (car) {
         let controls: Controls = {
@@ -392,6 +396,17 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         });
         if (mctx && paletteRef.current)
           minimap.draw(mctx, paletteRef.current, next, placesNow, stepTarget);
+        if (debug) {
+          stats.frames++;
+          stats.ms += performance.now() - f0;
+          (window as unknown as { __drive?: unknown }).__drive = {
+            frameMs: stats.ms / stats.frames,
+            frames: stats.frames,
+            bakes: renderer.stats.bakes,
+            bakeMs: renderer.stats.bakeMs,
+            vehicles: vehiclesRef.current.length,
+          };
+        }
       }
       raf = requestAnimationFrame(frame);
     };

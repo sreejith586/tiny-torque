@@ -1153,6 +1153,72 @@
           "deps": "MV-W13-05"
         }
       ]
+    },
+    {
+      "id": 14,
+      "name": "W14 Real city — Bengaluru MG Road on the drive map",
+      "goal": "The drive map stops being an authored toy town and becomes a real district: OpenStreetMap streets, building footprints with heights, parks, the Namma Metro viaduct and landmarks, rendered procedurally in 2.5D; the story's places are real buildings. Owner's call of 2026-12-04 (\"this is very basic… we need to simulate a real city… start with Bangalore… real map\"). Still no racing, no presence, no new economy.",
+      "demo": "Open /world/drive: Brigade Road, Church Street, MG Road with the purple-line viaduct, Vidhana Soudha's domes, the High Court in red, Cubbon Park's canopy, traffic; drive from your garage to Mayo Hall (the clubhouse) by tapping it; the arrival card opens the meetup. Day and night from the theme. 60 fps on a laptop, playable on a phone.",
+      "ships": "`scripts/osm-district.mjs` + `public/world/districts/blr-mgroad.json` (static asset, ~250 KB gz), the city engine + painter, the Bengaluru art references, D-118; dark behind `world_story` like W13.",
+      "risks": "Overpass capacity (the pull retries across mirrors; the raw pull is cached in .cache/osm). Phone frame rate depends on the baked static layer — measure on a real device before the flag flip. OSM heights are sparse (446 of 5,700 footprints): defaults by kind + the landmark overrides carry the skyline. ODbL attribution must stay on the page.",
+      "migrations": "—",
+      "flags": "— (rides world_story)",
+      "tasks": [
+        {
+          "id": "MV-W14-01",
+          "feature": "F-29",
+          "type": "backend",
+          "title": "OSM district pipeline + MG Road district",
+          "desc": "`scripts/osm-district.mjs`: Overpass pull (mirrors, backoff, raw cache), multipolygon stitching, projection to metres, RDP simplification, heights from tags/levels/kind, landmark flags, parks/water/pitches, metro rails + stations, POIs → `public/world/districts/<id>.json`. First district: Bengaluru MG Road / Cubbon Park / Vidhana Soudha (948 roads, 5,712 buildings, 269 areas).",
+          "est": 3,
+          "deps": "MV-W13-03"
+        },
+        {
+          "id": "MV-W14-02",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "City engine (pure)",
+          "desc": "zod district schema; spatial hashes; road graph with A* routing (one-way penalty); building collision with sliding; off-road speed cap; autopilot with corner slow-down; deterministic place assignment (civic places by OSM id → name → kind, garages by handle hash among mid-size buildings near a road); traffic (buses/autos/cars wandering the graph, keep-left); scenery (avenue trees, park canopy, lit windows). Vitest on a toy district.",
+          "est": 4,
+          "deps": "MV-W14-01"
+        },
+        {
+          "id": "MV-W14-03",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "2.5D painter + landmark pack",
+          "desc": "Baked static layer (2.2 viewports, dpr-capped) re-painted only when the car nears its edge; per-frame traffic, car, occluders, markers; minimap; day/night from the theme's --bg; the city's own palette (D-118 exception to rule 13); landmark shapes: soudha (domes), heritage red/cream (colonnade, pediment), church (tower + spire), glass (floor bands, UB Tower helipad), stadium (bowl, infield, masts), slab (window bands); viaduct piers + deck + elevated stations.",
+          "est": 4,
+          "deps": "MV-W14-02"
+        },
+        {
+          "id": "MV-W14-04",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "DriveMap v2 + page",
+          "desc": "District loading state, street-name chip, zoom, tap a building or road to drive there, arrival at real doors, position per district in localStorage, ODbL attribution line, places list from the same assignment; Playwright updated.",
+          "est": 2,
+          "deps": "MV-W14-03"
+        },
+        {
+          "id": "MV-W14-05",
+          "feature": "Docs",
+          "type": "docs",
+          "title": "References, D-118, PROGRESS-WORLD",
+          "desc": "`docs/plan/world-art/bengaluru-references.md` (landmarks, streets, street kit, seasons, palette, top-10), 07 §2.8 / 04 F-29 updates, D-118, 08 W14 rows.",
+          "est": 1,
+          "deps": "MV-W14-04"
+        },
+        {
+          "id": "MV-W14-06",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "Next districts",
+          "desc": "Koramangala (Sony World, 80 Feet Road, Forum Mall) and Indiranagar (100 Feet Road, CMH Road) as data + place configs; a Dubai district (JVC or Downtown) for the UAE cohort; a district switch on the page. Data only where the engine already copes.",
+          "est": 4,
+          "deps": "MV-W14-05"
+        }
+      ]
     }
   ]
 }

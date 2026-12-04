@@ -66,7 +66,7 @@ export const DISTRICTS: Record<string, DistrictMeta> = {
       r446504: { h: 18, shape: 'stadium' },
       w38757928: { h: 26, shape: 'stadium' },
       w28448286: { h: 14, shape: 'stadium' },
-      w28126916: { h: 25, shape: 'stadium', n: 'M. Chinnaswamy Stadium' },
+      r447617: { h: 25, shape: 'stadium', n: 'M. Chinnaswamy Stadium' },
     },
     signedStreets: [
       'Mahatma Gandhi Road',
