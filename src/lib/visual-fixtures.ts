@@ -1123,7 +1123,9 @@ export function fixtureMeetupDetail(
       status === 'ended'
         ? {
             ...meetup,
-            ended_at: '2026-11-21T20:00:00.000Z',
+            // two hours ago: the photo wall stays open for a day after the end (W07), so the
+            // harness must not age out of it as the calendar moves on
+            ended_at: new Date(Date.now() - 2 * 3600_000).toISOString(),
             best_in_show_id: 'sc-4',
             best_in_show_votes: 3,
             club_id: FIXTURE_CLUB_ID,
