@@ -931,7 +931,8 @@ export class Minimap {
     pal: CityPalette,
     car: Car,
     places: readonly Place[],
-    target: Place | null
+    target: Place | null,
+    route: readonly Point[] | null = null
   ): void {
     const base = this.ensureBase(pal);
     ctx.clearRect(0, 0, this.size, this.size);
@@ -941,6 +942,25 @@ export class Minimap {
       (x - minX) * this.scale,
       (y - minY) * this.scale,
     ];
+    // the guidance line (W16): what is still ahead of the car
+    if (route && route.length > 1) {
+      ctx.beginPath();
+      route.forEach((p, i) => {
+        const [x, y] = m(p[0], p[1]);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = pal.navRoute;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      const end = route[route.length - 1]!;
+      const [ex, ey] = m(end[0], end[1]);
+      ctx.beginPath();
+      ctx.arc(ex, ey, 3, 0, Math.PI * 2);
+      ctx.fillStyle = pal.navRoute;
+      ctx.fill();
+    }
     for (const p of places) {
       const [x, y] = m(p.door[0], p.door[1]);
       ctx.beginPath();

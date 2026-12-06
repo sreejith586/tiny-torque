@@ -50,6 +50,8 @@ export interface CityPalette {
   labelBg: string;
   night: boolean;
   window: string;
+  /** The guidance line on the road and the minimap (W16). */
+  navRoute: string;
 }
 
 const DAY: CityPalette = {
@@ -97,6 +99,7 @@ const DAY: CityPalette = {
   labelBg: 'rgba(255, 252, 245, 0.88)',
   night: false,
   window: '#f2b35c',
+  navRoute: '#1f6fe0',
 };
 
 const NIGHT: CityPalette = {
@@ -135,6 +138,7 @@ const NIGHT: CityPalette = {
   labelBg: 'rgba(20, 20, 24, 0.82)',
   night: true,
   window: '#f2b35c',
+  navRoute: '#5aa3ff',
 };
 
 /** Relative luminance of a CSS hex colour (0–1); non-hex values count as light. */

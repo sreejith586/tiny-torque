@@ -1285,6 +1285,63 @@
           "deps": "MV-W15-05"
         }
       ]
+    },
+    {
+      "id": 16,
+      "name": "W16 Heads-up navigation — the way, the detours, the names on the street",
+      "goal": "Every programmed drive shows the way like a car's sat-nav: a route line on the road and the minimap, a turn banner with distances and real street names, Google-Maps-style re-routing when the driver takes a detour (and how far off the way the car is until it re-plans), the identifiable buildings and landmarks along the way with the side they pass on, floating labels as you pass them, and a nearby list with distance and bearing (\"Varun's garage · 320 m · on your left\"). Owner's call of 2026-12-06.",
+      "demo": "Open /world/drive: the banner reads \"60 m · Turn right onto Hayes Road · 2.9 km · Rafiq's Showroom\" with the blue line ahead on the road and on the minimap; press Go and watch the labels (\"Vista Tribute\", \"Devatha Plaza\") float over the buildings and \"Passing Vista Tribute\" appear; take over with the arrow keys and drive straight past the turn — \"Off route · 35 m from the way · Finding a new way…\", then a fresh route from where you are; the Along the way and Nearby lists under the canvas update as you drive.",
+      "ships": "`city/nav.ts` (pure: annotated routes with legs / turns / waypoints, progress with a monotonic window, re-plan, notables index, bearings, distance copy) + Vitest, `routeMesh` (3D ribbon with flowing chevrons), route on the minimap, the turn banner / End / passing pill / floating labels / Along the way / Nearby in DriveMap, `TurnIcon`, `NAV_COPY`; the pipeline fix that keeps junction nodes (the road graph was islands) + T-junction linking in `buildWorld`; D-120. Dark behind `world_story`.",
+      "risks": "Labels are DOM spans moved every frame (7 at most) — cheap, but check on a real phone with the rest of W15; the notable filter (landmark flag, civic kinds, big named buildings) is a heuristic over OSM names and will need a per-district curation list once more districts land.",
+      "migrations": "—",
+      "flags": "— (rides world_story)",
+      "tasks": [
+        {
+          "id": "MV-W16-01",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "Guidance engine (pure)",
+          "desc": "`city/nav.ts`: planRoute (legs by road name, turns by bend with junction merging, notables along the way with the driver's side), progressOn (distance from the line, along / remaining, next turn, hinted window so a route that doubles back does not pull progress ahead), remainingPath, replan (only from a road), buildNotables (landmarks, civic kinds, big named buildings, named parks, stations / attractions, the places), nearbyOf with bearings, formatDistance; 16 Vitest.",
+          "est": 2,
+          "deps": "MV-W15-04"
+        },
+        {
+          "id": "MV-W16-02",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "Road graph connectivity fix",
+          "desc": "`osm-district.mjs` keeps junction nodes through RDP (`rdpKeep`), MG Road regenerated offline from the cache (3,978 road points); `buildWorld` links dangling road ends onto a segment within 1.5 m (T-junctions). Routing from any garage now reaches any place.",
+          "est": 1,
+          "deps": "MV-W16-01"
+        },
+        {
+          "id": "MV-W16-03",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "HUD: banner, route line, minimap, labels, lists",
+          "desc": "DriveMap: the story step's place is always on the HUD (End hides it until the step changes; a tap or Go re-targets), the banner (TurnIcon + distance + instruction + remaining + off-route line), re-route after 0.9 s off the way every 1.5 s, arrival clears it, `routeMesh` on the road, the line on the minimap and the painted map, floating labels over notables in view (pooled spans, no overlap, dimmer with distance), the Passing pill, Along the way (next four, side) and Nearby (five, distance + bearing, places as links) under the canvas; `window.__drive.nav` readout.",
+          "est": 2.5,
+          "deps": "MV-W16-02"
+        },
+        {
+          "id": "MV-W16-04",
+          "feature": "Docs",
+          "type": "docs",
+          "title": "D-120, PROGRESS-WORLD, Playwright",
+          "desc": "D-120 (HUD navigation), 04 F-29 / 07 §2.8 lines, 08 W16 rows, e2e asserts the banner and the Nearby list.",
+          "est": 0.5,
+          "deps": "MV-W16-03"
+        },
+        {
+          "id": "MV-W16-05",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "Voice + lane hints, per-district notable curation",
+          "desc": "Spoken turn prompts (Web Speech, behind a toggle), \"keep in the left lane\" from one-way / lane tags, a curated notable list per district (the OSM-name heuristic over-labels office blocks); after the real-device check.",
+          "est": 3,
+          "deps": "MV-W16-04"
+        }
+      ]
     }
   ]
 }

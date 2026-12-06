@@ -62,6 +62,7 @@ export interface Palette3D {
   playerCabin: Vec3;
   window: Vec3;
   windowDark: Vec3;
+  navRoute: Vec3;
   night: boolean;
 }
 
@@ -102,6 +103,7 @@ export function palette3D(pal: CityPalette): Palette3D {
     playerCabin: hexToRgb(pal.playerCabin),
     window: hexToRgb(pal.window),
     windowDark: mixRgb(hexToRgb(pal.glass), [0, 0, 0], 0.5),
+    navRoute: hexToRgb(pal.navRoute),
     night: pal.night,
   };
 }

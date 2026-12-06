@@ -136,6 +136,22 @@ function rdp(points, eps) {
   return [...rdp(points.slice(0, idx + 1), eps).slice(0, -1), ...rdp(points.slice(idx), eps)];
 }
 
+/** RDP that never drops the points at `keep` (junction nodes shared with another road): the
+ *  drive map routes over a graph joined at shared coordinates, and simplifying each way on its
+ *  own used to erase the very nodes two roads meet at — the graph fell apart into islands. */
+function rdpKeep(points, eps, keep) {
+  if (points.length < 3) return points;
+  const out = [];
+  let start = 0;
+  for (let i = 1; i < points.length; i++) {
+    if (!keep.has(i) && i !== points.length - 1) continue;
+    const piece = rdp(points.slice(start, i + 1), eps);
+    for (let k = out.length ? 1 : 0; k < piece.length; k++) out.push(piece[k]);
+    start = i;
+  }
+  return out;
+}
+
 function dedupe(points, minDist) {
   const out = [];
   for (const p of points) {
@@ -263,6 +279,12 @@ async function main() {
     else if (e.type === 'relation') relations.push(e);
   }
   const wayPoints = (w) => w.nodes.map((n) => nodes.get(n)).filter(Boolean).map((n) => project(n.lat, n.lon));
+  // how many road ways touch each node: ≥ 2 = a junction the simplifier must keep
+  const roadUse = new Map();
+  for (const w of ways.values()) {
+    if (!w.tags?.highway || !ROAD_CLASSES.includes(w.tags.highway)) continue;
+    for (const n of w.nodes) roadUse.set(n, (roadUse.get(n) ?? 0) + 1);
+  }
 
   const roads = [];
   const buildings = [];
@@ -290,7 +312,12 @@ async function main() {
     if (pts.length < 2 || !pts.some(inBox)) continue;
     if (t.highway) {
       if (!ROAD_CLASSES.includes(t.highway)) continue;
-      const p = rdp(pts, 0.4);
+      const present = w.nodes.filter((n) => nodes.has(n));
+      const keep = new Set();
+      present.forEach((n, i) => {
+        if ((roadUse.get(n) ?? 0) >= 2) keep.add(i);
+      });
+      const p = rdpKeep(pts, 0.4, keep);
       roads.push({
         id: w.id, c: t.highway, n: displayName(t), w: ROAD_WIDTH[t.highway] ?? 6,
         o: t.oneway === 'yes' ? 1 : 0, b: t.bridge ? 1 : 0, t: t.tunnel ? 1 : 0, p,
