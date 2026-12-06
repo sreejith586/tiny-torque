@@ -1279,8 +1279,8 @@
           "id": "MV-W15-06",
           "feature": "F-29",
           "type": "frontend",
-          "title": "Polish: car model, textures, sound",
-          "desc": "A low-poly car per catalogue segment (or the collector's featured car's colour), road texture, shadows, engine sound — only after a real-device check.",
+          "title": "Polish: textures, shadows, sound",
+          "desc": "Road texture, real shadows, engine sound — only after a real-device check. (The car model itself landed as MV-W16-05.)",
           "est": 4,
           "deps": "MV-W15-05"
         }
@@ -1291,7 +1291,7 @@
       "name": "W16 Heads-up navigation — the way, the detours, the names on the street",
       "goal": "Every programmed drive shows the way like a car's sat-nav: a route line on the road and the minimap, a turn banner with distances and real street names, Google-Maps-style re-routing when the driver takes a detour (and how far off the way the car is until it re-plans), the identifiable buildings and landmarks along the way with the side they pass on, floating labels as you pass them, and a nearby list with distance and bearing (\"Varun's garage · 320 m · on your left\"). Owner's call of 2026-12-06.",
       "demo": "Open /world/drive: the banner reads \"60 m · Turn right onto Hayes Road · 2.9 km · Rafiq's Showroom\" with the blue line ahead on the road and on the minimap; press Go and watch the labels (\"Vista Tribute\", \"Devatha Plaza\") float over the buildings and \"Passing Vista Tribute\" appear; take over with the arrow keys and drive straight past the turn — \"Off route · 35 m from the way · Finding a new way…\", then a fresh route from where you are; the Along the way and Nearby lists under the canvas update as you drive.",
-      "ships": "`city/nav.ts` (pure: annotated routes with legs / turns / waypoints, progress with a monotonic window, re-plan, notables index, bearings, distance copy) + Vitest, `routeMesh` (3D ribbon with flowing chevrons), route on the minimap, the turn banner / End / passing pill / floating labels / Along the way / Nearby in DriveMap, `TurnIcon`, `NAV_COPY`; the pipeline fix that keeps junction nodes (the road graph was islands) + T-junction linking in `buildWorld`; D-120. Dark behind `world_story`.",
+      "ships": "`city/nav.ts` (pure: annotated routes with legs / turns / waypoints, progress with a monotonic window, re-plan, notables index, bearings, distance copy) + Vitest, `routeMesh` (3D ribbon with flowing chevrons), route on the minimap, the turn banner / End / passing pill / floating labels / Along the way / Nearby in DriveMap, `TurnIcon`, `NAV_COPY`; the pipeline fix that keeps junction nodes (the road graph was islands) + T-junction linking in `buildWorld`; D-120. Dark behind `world_story`. W16-05: the player's car as a styled diecast model (D-121).",
       "risks": "Labels are DOM spans moved every frame (7 at most) — cheap, but check on a real phone with the rest of W15; the notable filter (landmark flag, civic kinds, big named buildings) is a heuristic over OSM names and will need a per-district curation list once more districts land.",
       "migrations": "—",
       "flags": "— (rides world_story)",
@@ -1336,10 +1336,19 @@
           "id": "MV-W16-05",
           "feature": "F-29",
           "type": "frontend",
+          "title": "The player's car as a diecast model",
+          "desc": "`drive/carSpec.ts` (body style + paint from the featured item's catalogue name: liveries table, hashed diecast paint fallback, model name before brand) + `gl/carModel.ts` (profile-lofted low-poly body with a narrower greenhouse, cylinder wheels with rims that turn with an odometer, lamps, grille, bumpers, mirrors, spoiler / roof rails / open bed per style, a shadow pad); gloss as negative emissive in the shader (Blinn-Phong + rim sheen); harness `?car=<style>` preview; Vitest for the spec and the mesh. D-121.",
+          "est": 2.5,
+          "deps": "MV-W16-04"
+        },
+        {
+          "id": "MV-W16-06",
+          "feature": "F-29",
+          "type": "frontend",
           "title": "Voice + lane hints, per-district notable curation",
           "desc": "Spoken turn prompts (Web Speech, behind a toggle), \"keep in the left lane\" from one-way / lane tags, a curated notable list per district (the OSM-name heuristic over-labels office blocks); after the real-device check.",
           "est": 3,
-          "deps": "MV-W16-04"
+          "deps": "MV-W16-05"
         }
       ]
     }

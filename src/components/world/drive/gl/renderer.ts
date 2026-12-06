@@ -23,13 +23,22 @@ varying float vFog;
 void main() {
   vec4 world = vec4(aPos, 1.0);
   gl_Position = uViewProj * world;
-  float diffuse = max(dot(normalize(aNormal), uLightDir), 0.0);
-  float hemi = 0.5 + 0.5 * aNormal.y;
+  vec3 n = normalize(aNormal);
+  float diffuse = max(dot(n, uLightDir), 0.0);
+  float hemi = 0.5 + 0.5 * n.y;
   float light = uAmbient * (0.6 + 0.4 * hemi) + uSun * diffuse;
   vec3 lit = aColor * light;
-  vColor = mix(lit, aColor, aEmissive);
+  // emissive ≥ 0 glows; emissive < 0 is gloss (the diecast's paint, glass and chrome): a
+  // Blinn-Phong highlight from the sun plus a rim sheen so it still reads at night
+  float em = max(aEmissive, 0.0);
+  float gloss = max(-aEmissive, 0.0);
+  vec3 toEye = normalize(uCameraPos - aPos);
+  vec3 h = normalize(uLightDir + toEye);
+  float spec = pow(max(dot(n, h), 0.0), 40.0) * (uSun * 0.9 + 0.15);
+  float rim = pow(1.0 - max(dot(n, toEye), 0.0), 3.0) * (0.12 + 0.1 * uAmbient);
+  vColor = mix(lit, aColor, em) + gloss * (spec + rim) * vec3(1.0, 0.98, 0.94);
   float d = distance(aPos, uCameraPos);
-  vFog = smoothstep(uFogNear, uFogFar, d) * (1.0 - 0.6 * aEmissive);
+  vFog = smoothstep(uFogNear, uFogFar, d) * (1.0 - 0.6 * em);
 }`;
 
 const FRAG = `

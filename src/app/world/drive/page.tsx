@@ -10,6 +10,7 @@ import { listOpenGarages, type WorldOpenGarageRow } from '@/domain/world';
 import DriveMapLoader from '@/components/world/drive/DriveMapLoader';
 import type { DriveStory, DriveWorldData } from '@/components/world/drive/DriveMap';
 import { DEFAULT_DISTRICT, DISTRICTS } from '@/components/world/drive/city/districts';
+import { carSpecFor, isBodyStyle } from '@/components/world/drive/carSpec';
 import { DRIVE_COPY } from '@/components/world/story/copy';
 import {
   FIXTURE_MEETUPS,
@@ -120,7 +121,14 @@ export default async function WorldDrivePage({
     districtId,
     viewerId,
     home: { name: own.garage.name, level: own.level.level },
-    car: { label: featured ? `${featured.brand} ${featured.model ?? ''}`.trim() : 'No car yet' },
+    car: featured
+      ? {
+          label: `${featured.brand} ${featured.model ?? ''}`.trim(),
+          ...carSpecFor(featured.brand, featured.model),
+          // the fixture harness can preview any body style (`?car=suv`), never production
+          ...(harness && isBodyStyle(sp.car) ? { style: sp.car } : {}),
+        }
+      : { label: 'No car yet', style: 'coupe', paint: null },
     neighbours: open
       .filter((g) => g.user_id !== userId && g.handle && g.name)
       .map((g) => ({
