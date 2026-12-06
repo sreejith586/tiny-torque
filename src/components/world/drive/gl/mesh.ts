@@ -229,7 +229,8 @@ export function ribbon(
   width: number,
   colour: Vec3,
   y = 0.05,
-  joints = true
+  joints = true,
+  emissive = 0
 ): void {
   const half = width / 2;
   for (let i = 0; i < line.length - 1; i++) {
@@ -247,10 +248,10 @@ export function ribbon(
       [b[0] - nx, y, b[1] - nz],
       [b[0] + nx, y, b[1] + nz],
       colour,
-      0,
+      emissive,
       UP
     );
-    if (joints && i > 0) disc(buf, a[0], a[1], half, colour, y, 8);
+    if (joints && i > 0) disc(buf, a[0], a[1], half, colour, y, 8, emissive);
   }
 }
 
@@ -302,7 +303,8 @@ export function disc(
   r: number,
   colour: Vec3,
   y = 0.05,
-  segments = 8
+  segments = 8,
+  emissive = 0
 ): void {
   for (let i = 0; i < segments; i++) {
     const a0 = (i / segments) * Math.PI * 2;
@@ -312,7 +314,7 @@ export function disc(
       [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r],
       [x + Math.cos(a0) * r, y, z + Math.sin(a0) * r],
       colour,
-      0,
+      emissive,
       UP
     );
   }

@@ -75,4 +75,48 @@ export const DRIVE_COPY = {
   toMap: 'Map',
   toDrive: 'Drive',
   loadError: 'The map could not load. Check your connection and reload.',
+  nearby: 'Nearby',
+  alongTheWay: 'Along the way',
+  nothingNearby: 'Nothing named within half a kilometre — keep driving.',
+  endRoute: 'End',
 } as const;
+
+/** Guidance copy (W16): turn banners, detours, the nearby list. */
+export const NAV_COPY = {
+  turn: (dir: TurnDirCopy, road: string): string => {
+    const onto = road ? ` onto ${road}` : '';
+    switch (dir) {
+      case 'left':
+        return `Turn left${onto}`;
+      case 'right':
+        return `Turn right${onto}`;
+      case 'slight-left':
+        return `Keep left${onto}`;
+      case 'slight-right':
+        return `Keep right${onto}`;
+      case 'uturn':
+        return `Make a U-turn${onto}`;
+      default:
+        return road ? `Continue on ${road}` : 'Continue';
+    }
+  },
+  arriveAhead: (label: string) => `${label} is ahead`,
+  arrived: (label: string) => `You are at ${label}`,
+  toDest: (distance: string, label: string) => `${distance} · ${label}`,
+  offRoute: (distance: string) => `Off route · ${distance} away`,
+  rerouting: 'Re-routing…',
+  noRoad: 'Back onto a road for a new route',
+  then: 'then',
+  passing: (label: string) => `Passing ${label}`,
+  bearing: (b: 'ahead' | 'left' | 'right' | 'behind'): string =>
+    b === 'ahead'
+      ? 'ahead'
+      : b === 'behind'
+        ? 'behind you'
+        : b === 'left'
+          ? 'on your left'
+          : 'on your right',
+  side: (s: 'left' | 'right') => (s === 'left' ? 'on your left' : 'on your right'),
+} as const;
+
+export type TurnDirCopy = 'left' | 'right' | 'slight-left' | 'slight-right' | 'uturn' | 'straight';

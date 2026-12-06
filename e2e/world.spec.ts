@@ -581,6 +581,15 @@ test('drive map: canvas, step HUD, places as links (F-29 / W14, fixture harness)
   await expect(page.getByRole('link', { name: /Sunday market · Russel Market/ })).toBeVisible();
   expect(await places.count()).toBeGreaterThanOrEqual(6);
   await expect(page.getByText(/Map data © OpenStreetMap contributors/)).toBeVisible();
+  // W16: the step's place is guided — the banner names the destination and a real street, the
+  // lists under the canvas say what is along the way and nearby
+  const banner = page.getByRole('status', { name: 'Directions' });
+  await expect(banner).toBeVisible({ timeout: 10_000 });
+  await expect(banner).toContainText(/Rafiq’s Showroom/);
+  await expect(banner).toContainText(/\d+ m|\d\.\d km/);
+  await expect(banner.getByRole('button', { name: 'End' })).toBeVisible();
+  await expect(page.getByText('Nearby', { exact: true })).toBeVisible();
+  await expect(page.getByText('Along the way', { exact: true })).toBeVisible();
   // driving: arrow keys move the car (the HUD stays)
   await page
     .getByRole('img', { name: /MG Road/ })

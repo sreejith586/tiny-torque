@@ -10,10 +10,25 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { TurnIcon } from '@/components/icons';
 import { track } from '@/lib/analytics';
 import { districtMeta } from './city/districts';
-import { rng } from './city/geom';
+import { dist, rng } from './city/geom';
 import { loadWorld } from './city/load';
+import {
+  buildNotables,
+  formatDistance,
+  nearbyOf,
+  planRoute,
+  progressOn,
+  remainingPath,
+  replan,
+  type NavRoute,
+  type NearbyItem,
+  type NotableIndex,
+  type NotableKind,
+  type TurnDir,
+} from './city/nav';
 import { cityPalette, type CityPalette } from './city/palette';
 import {
   arrivedAt,
@@ -44,6 +59,7 @@ import {
   chaseGoal,
   forwardOf,
   markerMesh,
+  routeMesh,
   smoothCamera,
   vehicleMesh,
   viewProjection,
@@ -51,10 +67,10 @@ import {
 } from './gl/camera';
 import { buildCity, palette3D, type Palette3D } from './gl/city3d';
 import { DAY_LIGHT, NIGHT_LIGHT } from './gl/lighting';
-import { groundHit, mat4Invert } from './gl/mat';
+import { groundHit, mat4Invert, mat4TransformPoint } from './gl/mat';
 import { MeshBuffer } from './gl/mesh';
 import { GLRenderer, type StaticTile } from './gl/renderer';
-import { DRIVE_COPY, chapterTitle, stepHint } from '../story/copy';
+import { DRIVE_COPY, NAV_COPY, chapterTitle, stepHint } from '../story/copy';
 
 /** What the server page hands the map (PII-free: names, handles, levels, titles). */
 export interface DriveWorldData {
@@ -87,6 +103,45 @@ export interface DriveStory {
 }
 
 type ViewMode = 'drive' | 'map';
+
+/** The turn banner (W16): what the HUD shows while a route is set. */
+interface NavHud {
+  dir: TurnDir | 'arrive';
+  /** "80 m" to the next turn, or to the destination when the road runs straight there. */
+  distance: string;
+  primary: string;
+  secondary: string;
+  /** Off-route line, when the car has left the way. */
+  status: string | null;
+  status2: string | null;
+}
+
+interface AlongItem {
+  id: string;
+  label: string;
+  inM: number;
+  side: 'left' | 'right';
+  kind: NotableKind;
+}
+
+/** Live guidance state (refs, not React state: it changes every frame). */
+interface Guidance {
+  route: NavRoute;
+  /** Set by the story step rather than the driver: a new step re-targets it. */
+  auto: boolean;
+  offSince: number | null;
+  lastPlan: number;
+  /** The last re-plan failed because the car is off the road network. */
+  noRoad: boolean;
+  /** The route segment the car was last on (progress stays monotonic along the way). */
+  segment: number;
+}
+
+/** How long off the way before re-planning, and the gap between attempts (ms). */
+const REROUTE_AFTER_MS = 900;
+const REROUTE_EVERY_MS = 1500;
+/** Labels float over notables this close (metres). */
+const LABEL_RANGE = 170;
 
 const IDLE: Controls = { up: false, down: false, left: false, right: false };
 const ZOOMS = [1.4, 2.0, 2.8] as const;
@@ -163,6 +218,13 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
   const paletteRef = useRef<CityPalette | null>(null);
   const modeRef = useRef<ViewMode>('drive');
   const lastVpRef = useRef<Float32Array | null>(null);
+  const notablesRef = useRef<NotableIndex | null>(null);
+  const navRef = useRef<Guidance | null>(null);
+  /** The step target the driver ended guidance for: not re-offered until the step changes. */
+  const skipAutoRef = useRef<string | null>(null);
+  const announcedRef = useRef<Set<string>>(new Set());
+  const labelsRef = useRef<HTMLDivElement>(null);
+  const labelPoolRef = useRef<HTMLSpanElement[]>([]);
 
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [mode, setModeState] = useState<ViewMode>(() =>
@@ -177,6 +239,10 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
   const [target, setTarget] = useState<Place | null>(null);
   const [attribution, setAttribution] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [navHud, setNavHud] = useState<NavHud | null>(null);
+  const [alongWay, setAlongWay] = useState<AlongItem[]>([]);
+  const [nearbyList, setNearbyList] = useState<NearbyItem[]>([]);
+  const [passing, setPassing] = useState<string | null>(null);
   const [reducedMotion, setReducedMotion] = useState(
     () =>
       typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -220,6 +286,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
           hrefSuffix: data.hrefSuffix,
         });
         setPlaces(ps);
+        notablesRef.current = buildNotables(world, ps, (id) => meta.landmarks[id]?.n);
         const home = ps.find((p) => p.kind === 'home');
         const saved = loadPosition(data.districtId);
         const ok = saved && !blocked(world, saved.x, saved.y, saved.heading);
@@ -254,6 +321,47 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.districtId, data.viewerId]);
 
+  /** Set the guidance line to a destination (the HUD, the ribbon, the minimap). */
+  const guide = useCallback(
+    (dest: Point, label: string, placeId: string | null, auto: boolean): boolean => {
+      const car = carRef.current;
+      const world = worldRef.current;
+      if (!car || !world) return false;
+      const route = planRoute(
+        world,
+        [car.x, car.y],
+        dest,
+        label,
+        placeId,
+        notablesRef.current?.all ?? []
+      );
+      if (!route) return false;
+      navRef.current = {
+        route,
+        auto,
+        offSince: null,
+        lastPlan: performance.now(),
+        noRoad: false,
+        segment: -1,
+      };
+      announcedRef.current = new Set();
+      skipAutoRef.current = null;
+      return true;
+    },
+    []
+  );
+
+  const endGuidance = useCallback(() => {
+    const nav = navRef.current;
+    if (nav?.auto) skipAutoRef.current = nav.route.placeId;
+    navRef.current = null;
+    routeRef.current = null;
+    setDriving(false);
+    setNavHud(null);
+    setAlongWay([]);
+    setPassing(null);
+  }, []);
+
   /** Route the car to a place's door or a road point (teleport under reduced motion). */
   const driveTo = useCallback(
     (place: Place | null, point?: Point) => {
@@ -262,7 +370,6 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
       if (!car || !world) return;
       const dest = place ? place.door : point;
       if (!dest) return;
-      if (place) visitedRef.current.add(place.id);
       if (reducedMotion) {
         carRef.current = {
           x: dest[0],
@@ -272,16 +379,20 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         };
         camRef.current = chaseGoal(carRef.current);
         routeRef.current = null;
+        navRef.current = null;
+        setNavHud(null);
+        setAlongWay([]);
         setDismissed(null);
         return;
       }
       const path = routeBetween(world, [car.x, car.y], dest);
       if (!path) return;
       routeRef.current = { path, index: 0 };
+      guide(dest, place ? place.label : 'the spot you tapped', place?.id ?? null, false);
       setDismissed(null);
       setDriving(true);
     },
-    [reducedMotion]
+    [reducedMotion, guide]
   );
 
   // keyboard
@@ -363,6 +474,11 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
     let lastRoad = 0;
     let lastNearbyId: string | null = null;
     let lastTargetId: string | null = null;
+    let lastHud = 0;
+    let hudKey = '';
+    let lastNearbyList = 0;
+    let nearbyKey = '';
+    let passingUntil = 0;
     let view = { width: 0, height: 0 };
     let dpr = 1;
     const traffic = rng(11);
@@ -435,6 +551,116 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
           lastTargetId = stepTarget?.id ?? null;
           setTarget(stepTarget);
         }
+        // the story's current destination is always on the HUD unless the driver is going
+        // somewhere else or ended it
+        const navNow = navRef.current;
+        if (
+          stepTarget &&
+          (!navNow || (navNow.auto && navNow.route.placeId !== stepTarget.id)) &&
+          skipAutoRef.current !== stepTarget.id
+        )
+          guide(stepTarget.door, stepTarget.label, stepTarget.id, true);
+
+        // guidance: progress, detours, the banner, what you pass
+        let navPath: Point[] | null = null;
+        const nav = navRef.current;
+        const notables = notablesRef.current;
+        if (nav) {
+          const dest = nav.route.dest;
+          const arrived = nav.route.placeId
+            ? here?.id === nav.route.placeId
+            : dist(next.x, next.y, dest[0], dest[1]) < 9 && Math.abs(next.speed) < 2.5;
+          if (arrived) {
+            navRef.current = null;
+            hudKey = '';
+            setNavHud(null);
+            setAlongWay([]);
+            setPassing(null);
+          } else {
+            let prog = progressOn(nav.route, next, nav.segment);
+            if (prog.offRoute) {
+              if (nav.offSince === null) nav.offSince = now;
+              else if (
+                now - nav.offSince > REROUTE_AFTER_MS &&
+                now - nav.lastPlan > REROUTE_EVERY_MS
+              ) {
+                nav.lastPlan = now;
+                const fresh = replan(world, nav.route, next, notables?.all ?? []);
+                if (fresh) {
+                  nav.route = fresh;
+                  nav.offSince = null;
+                  nav.noRoad = false;
+                  nav.segment = -1;
+                  prog = progressOn(fresh, next);
+                  track('world.drive_rerouted', { district: data.districtId });
+                } else nav.noRoad = true;
+              }
+            } else {
+              nav.offSince = null;
+              nav.noRoad = false;
+            }
+            nav.segment = prog.segment;
+            navPath = remainingPath(nav.route, prog, next);
+            if (now - lastHud > 250) {
+              lastHud = now;
+              const turn = prog.nextTurn;
+              const hud: NavHud = {
+                dir: turn ? turn.dir : 'arrive',
+                distance: formatDistance(turn ? turn.inM : prog.remaining),
+                primary: turn
+                  ? NAV_COPY.turn(turn.dir, turn.road)
+                  : NAV_COPY.arriveAhead(nav.route.destLabel),
+                secondary: NAV_COPY.toDest(formatDistance(prog.remaining), nav.route.destLabel),
+                status: prog.offRoute ? NAV_COPY.offRoute(formatDistance(prog.offBy)) : null,
+                status2: prog.offRoute ? (nav.noRoad ? NAV_COPY.noRoad : NAV_COPY.rerouting) : null,
+              };
+              const along: AlongItem[] = [];
+              for (const w of nav.route.waypoints) {
+                if (w.at < prog.along - 5) continue;
+                along.push({
+                  id: w.id,
+                  label: w.label,
+                  inM: w.at - prog.along,
+                  side: w.side,
+                  kind: w.kind,
+                });
+                if (along.length === 4) break;
+              }
+              const key = `${hud.dir}|${hud.distance}|${hud.primary}|${hud.secondary}|${hud.status}|${hud.status2}|${along.map((a) => `${a.id}:${Math.round(a.inM / 10)}`).join(',')}`;
+              if (key !== hudKey) {
+                hudKey = key;
+                setNavHud(hud);
+                setAlongWay(along);
+              }
+            }
+            if (prog.offBy < 45) {
+              for (const w of nav.route.waypoints) {
+                if (w.at > prog.along + 12) break;
+                if (w.at < prog.along - 30 || announcedRef.current.has(w.id)) continue;
+                announcedRef.current.add(w.id);
+                passingUntil = now + 3500;
+                setPassing(NAV_COPY.passing(w.label));
+                break;
+              }
+            }
+          }
+        }
+        if (passingUntil && now > passingUntil) {
+          passingUntil = 0;
+          setPassing(null);
+        }
+        // what is around: places first, then landmarks, with distance and bearing
+        if (notables && now - lastNearbyList > 600) {
+          lastNearbyList = now;
+          const list = nearbyOf(notables, next, 450, 5, here?.id ?? null);
+          const key = list
+            .map((i) => `${i.notable.id}:${Math.round(i.distance / 10)}:${i.bearing}`)
+            .join(',');
+          if (key !== nearbyKey) {
+            nearbyKey = key;
+            setNearbyList(list);
+          }
+        }
         if (now - lastRoad > 300) {
           lastRoad = now;
           const fix = onRoad(world, next.x, next.y);
@@ -500,9 +726,12 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
               reducedMotion
             );
           if (here) markerMesh(dyn, here.door[0], here.door[1], now, pal3d.playerCabin, true);
+          if (navPath) routeMesh(dyn, navPath, pal3d.navRoute, now, reducedMotion);
           const light = pal3d.night ? NIGHT_LIGHT : DAY_LIGHT;
           gl.viewDistance = light.fogFar + 90;
           const drawn = gl.frame(vp, cam.eye, forwardOf(cam), light, dyn.slice(), dyn.count);
+          if (notables)
+            placeLabels(labelsRef.current, labelPoolRef.current, notables, next, vp, view);
           if (debug)
             (window as unknown as { __gl?: unknown }).__gl = {
               drawn,
@@ -513,20 +742,21 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         } else {
           canvas.style.visibility = 'visible';
           glCanvas.style.visibility = 'hidden';
+          for (const el of labelPoolRef.current) el.style.display = 'none';
           renderer.frame(ctx, view, dpr, {
             car: next,
             vehicles: vehiclesRef.current,
             places: placesNow,
             nearby: here,
             target: stepTarget,
-            route: routeRef.current?.path ?? null,
+            route: navPath ?? routeRef.current?.path ?? null,
             t: now,
             reducedMotion,
             roadName: null,
           });
         }
         if (mctx && paletteRef.current)
-          minimap.draw(mctx, paletteRef.current, next, placesNow, stepTarget);
+          minimap.draw(mctx, paletteRef.current, next, placesNow, stepTarget, navPath);
         if (debug) {
           stats.frames++;
           stats.ms += performance.now() - f0;
@@ -536,6 +766,19 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
             mode: modeRef.current,
             tiles: tilesRef.current?.length ?? 0,
             vehicles: vehiclesRef.current.length,
+            notables: notablesRef.current?.all.length ?? null,
+            stepTarget: stepTarget?.id ?? null,
+            skipAuto: skipAutoRef.current,
+            nav: navRef.current
+              ? {
+                  dest: navRef.current.route.destLabel,
+                  total: navRef.current.route.total,
+                  turns: navRef.current.route.turns.length,
+                  waypoints: navRef.current.route.waypoints.length,
+                  offSince: navRef.current.offSince,
+                  noRoad: navRef.current.noRoad,
+                }
+              : null,
           };
         }
       }
@@ -547,7 +790,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
       ro.disconnect();
       if (carRef.current) savePosition(data.districtId, carRef.current);
     };
-  }, [phase, places, reducedMotion, data.districtId, data.story, glFailed]);
+  }, [phase, places, reducedMotion, data.districtId, data.story, glFailed, guide]);
 
   // dispose WebGL on unmount
   useEffect(
@@ -727,6 +970,12 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
           }}
         />
 
+        <div
+          ref={labelsRef}
+          aria-hidden
+          style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}
+        />
+
         {phase !== 'ready' && (
           <div
             className="empty-state"
@@ -754,6 +1003,45 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
               gap: 6,
             }}
           >
+            {navHud && (
+              <div
+                className="panel"
+                role="status"
+                aria-label="Directions"
+                style={{
+                  padding: '8px 10px',
+                  maxWidth: 'min(260px, calc(100vw - 170px))',
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'flex-start',
+                }}
+              >
+                <TurnIcon turn={navHud.dir} size={30} style={{ flex: 'none', marginTop: 2 }} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontWeight: 600, fontSize: 15, lineHeight: 1.1 }}>
+                    {navHud.distance}
+                  </div>
+                  <div style={{ fontSize: 12, lineHeight: 1.25 }}>{navHud.primary}</div>
+                  <div className="muted" style={{ fontSize: 11, lineHeight: 1.25 }}>
+                    {navHud.secondary}
+                  </div>
+                  {navHud.status && (
+                    <div style={{ fontSize: 11, lineHeight: 1.25, color: 'var(--orange)' }}>
+                      {navHud.status}
+                      {navHud.status2 ? ` · ${navHud.status2}` : ''}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={endGuidance}
+                  style={{ padding: '2px 8px', fontSize: 11, width: 'auto', flex: 'none' }}
+                >
+                  {DRIVE_COPY.endRoute}
+                </button>
+              </div>
+            )}
             <span className="level-pill">{meta.name}</span>
             {roadName && <span className="level-pill">On {roadName}</span>}
             {!glFailed && (
@@ -768,6 +1056,21 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
               </button>
             )}
           </div>
+        )}
+
+        {passing && (
+          <span
+            className="level-pill"
+            aria-live="polite"
+            style={{
+              position: 'absolute',
+              left: 10,
+              bottom: showCard ? 118 : driveView ? 10 : 56,
+              transition: 'bottom 160ms',
+            }}
+          >
+            {passing}
+          </span>
         )}
 
         <canvas
@@ -919,6 +1222,58 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         {attribution ? ` · Map data ${attribution}` : ''}
       </p>
 
+      {navHud && alongWay.length > 0 && (
+        <>
+          <div className="section-title">{DRIVE_COPY.alongTheWay}</div>
+          <div className="panel">
+            {alongWay.map((a) => (
+              <div key={a.id} className="toggle-row">
+                <span style={{ fontWeight: a.kind === 'place' ? 600 : 500 }}>{a.label}</span>
+                <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                  {formatDistance(a.inM)} · {NAV_COPY.side(a.side)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {phase === 'ready' && (
+        <>
+          <div className="section-title">{DRIVE_COPY.nearby}</div>
+          {nearbyList.length ? (
+            <div className="panel">
+              {nearbyList.map((i) =>
+                i.notable.place ? (
+                  <Link
+                    key={i.notable.id}
+                    href={i.notable.place.href}
+                    className="toggle-row"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <span style={{ fontWeight: 600 }}>{i.notable.label}</span>
+                    <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                      {formatDistance(i.distance)} · {NAV_COPY.bearing(i.bearing)}
+                    </span>
+                  </Link>
+                ) : (
+                  <div key={i.notable.id} className="toggle-row">
+                    <span>{i.notable.label}</span>
+                    <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                      {formatDistance(i.distance)} · {NAV_COPY.bearing(i.bearing)}
+                    </span>
+                  </div>
+                )
+              )}
+            </div>
+          ) : (
+            <p className="muted" style={{ fontSize: 12 }}>
+              {DRIVE_COPY.nothingNearby}
+            </p>
+          )}
+        </>
+      )}
+
       <div className="section-title">{DRIVE_COPY.places}</div>
       {phase === 'ready' ? (
         <div className="panel">
@@ -950,6 +1305,68 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
       )}
     </div>
   );
+}
+
+/** Float a name over each notable in view (W16): projected through the frame's view-projection,
+ *  nearest first, never overlapping, dimmer with distance. A small pool of spans is reused —
+ *  this runs every frame, so no React here. */
+function placeLabels(
+  layer: HTMLDivElement | null,
+  pool: HTMLSpanElement[],
+  notables: NotableIndex,
+  car: Car,
+  vp: Float32Array,
+  view: { width: number; height: number }
+): void {
+  if (!layer) return;
+  const cands: Array<{ n: NotableIndex['all'][number]; d: number }> = [];
+  for (const n of notables.hash.query(
+    car.x - LABEL_RANGE,
+    car.y - LABEL_RANGE,
+    car.x + LABEL_RANGE,
+    car.y + LABEL_RANGE
+  )) {
+    const d = dist(car.x, car.y, n.x, n.y);
+    if (d <= LABEL_RANGE) cands.push({ n, d });
+  }
+  cands.sort((a, b) => a.d - b.d);
+  const placed: Array<[number, number]> = [];
+  let used = 0;
+  for (const { n, d } of cands) {
+    if (used >= 7) break;
+    // behind the camera: w ≤ 0
+    const w = vp[3]! * n.x + vp[7]! * n.h + vp[11]! * n.y + vp[15]!;
+    if (w <= 0.5) continue;
+    const p = mat4TransformPoint(vp, [n.x, n.h, n.y]);
+    if (p[0] < -1.05 || p[0] > 1.05 || p[1] < -1 || p[1] > 1.1) continue;
+    const sx = ((p[0] + 1) / 2) * view.width;
+    const sy = ((1 - p[1]) / 2) * view.height;
+    if (placed.some(([px, py]) => Math.abs(px - sx) < 96 && Math.abs(py - sy) < 26)) continue;
+    placed.push([sx, sy]);
+    let el = pool[used];
+    if (!el) {
+      el = document.createElement('span');
+      el.className = 'level-pill';
+      el.style.position = 'absolute';
+      el.style.left = '0';
+      el.style.top = '0';
+      el.style.whiteSpace = 'nowrap';
+      el.style.maxWidth = '170px';
+      el.style.overflow = 'hidden';
+      el.style.textOverflow = 'ellipsis';
+      el.style.fontSize = '11px';
+      el.style.willChange = 'transform';
+      layer.appendChild(el);
+      pool.push(el);
+    }
+    if (el.textContent !== n.label) el.textContent = n.label;
+    el.style.fontWeight = n.kind === 'place' ? '600' : '500';
+    el.style.opacity = d > 120 ? '0.6' : '0.92';
+    el.style.transform = `translate(-50%, -100%) translate(${sx.toFixed(0)}px, ${sy.toFixed(0)}px)`;
+    el.style.display = 'inline-block';
+    used++;
+  }
+  for (let i = used; i < pool.length; i++) pool[i]!.style.display = 'none';
 }
 
 const padStyle: React.CSSProperties = {

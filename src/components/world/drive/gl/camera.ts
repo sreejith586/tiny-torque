@@ -3,7 +3,8 @@ import type { Vehicle } from '../city/traffic';
 import { CAR, type Car } from '../city/world';
 import type { Palette3D } from './city3d';
 import { mat4LookAt, mat4Multiply, mat4Perspective, type Mat4, type Vec3 } from './mat';
-import { box, orientedBox, type MeshBuffer } from './mesh';
+import type { Point } from '../city/types';
+import { box, disc, orientedBox, ribbon, type MeshBuffer } from './mesh';
 
 export interface ChaseCamera {
   eye: Vec3;
@@ -153,4 +154,55 @@ export function markerMesh(
     colour[2] * 0.7,
   ]);
   box(buf, x - 0.5, y, z - 0.5, x + 0.5, y + 1.0, z + 0.5, colour, colour, 1);
+}
+
+/** The guidance line on the road (W16): a glowing ribbon over what is still ahead, chevrons
+ *  every few metres so the direction reads at a glance, a pad at the end. Sits just above the
+ *  lane dashes so it never z-fights the carriageway. */
+export function routeMesh(
+  buf: MeshBuffer,
+  path: readonly Point[],
+  colour: Vec3,
+  t: number,
+  reduced: boolean
+): void {
+  if (path.length < 2) return;
+  ribbon(buf, path, 2.2, colour, 0.14, true, 0.85);
+  // chevrons: short bright bars that creep forward (a Google-Maps-style flow)
+  const phase = reduced ? 0 : (t / 90) % 9;
+  let carry = phase;
+  const bright: Vec3 = [
+    Math.min(1, colour[0] + 0.5),
+    Math.min(1, colour[1] + 0.5),
+    Math.min(1, colour[2] + 0.5),
+  ];
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i]!;
+    const b = path[i + 1]!;
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const l = Math.hypot(dx, dz);
+    if (l < 0.01) continue;
+    const ux = dx / l;
+    const uz = dz / l;
+    let d = carry;
+    while (d + 1.6 < l) {
+      ribbon(
+        buf,
+        [
+          [a[0] + ux * d, a[1] + uz * d],
+          [a[0] + ux * (d + 1.6), a[1] + uz * (d + 1.6)],
+        ],
+        1.1,
+        bright,
+        0.16,
+        false,
+        1
+      );
+      d += 9;
+    }
+    carry = d - l;
+  }
+  const end = path[path.length - 1]!;
+  disc(buf, end[0], end[1], 2.6, colour, 0.15, 14, 0.9);
 }

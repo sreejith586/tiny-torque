@@ -95,6 +95,24 @@ export function buildWorld(district: District): World {
       ]);
     }
   }
+  // T-junctions the data lost: a way that ends on another way's edge without a shared node
+  // (OSM tagging gaps, or a node the pipeline dropped) joins the graph here — the car can drive
+  // into that street, so the router must be able to as well
+  for (const node of nodes) {
+    if (node.edges.length !== 1) continue;
+    const own = node.edges[0]![2].road;
+    for (const seg of segmentHash.query(node.x - 2, node.y - 2, node.x + 2, node.y + 2)) {
+      if (seg.road === own || seg.a === node.id || seg.b === node.id) continue;
+      const s = segmentDistance(node.x, node.y, seg.ax, seg.ay, seg.bx, seg.by);
+      if (s.d2 > 1.5 * 1.5) continue;
+      for (const other of [seg.a, seg.b]) {
+        const o = nodes[other]!;
+        const len = Math.max(0.1, dist(node.x, node.y, o.x, o.y));
+        node.edges.push([other, len, seg]);
+        o.edges.push([node.id, len, seg]);
+      }
+    }
+  }
   return { district, nodes, segments, buildingHash, segmentHash, buildingBounds, buildingCentroid };
 }
 
