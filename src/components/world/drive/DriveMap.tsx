@@ -55,7 +55,6 @@ import {
   type World,
 } from './city/world';
 import {
-  carMesh,
   chaseGoal,
   forwardOf,
   markerMesh,
@@ -65,19 +64,22 @@ import {
   viewProjection,
   type ChaseCamera,
 } from './gl/camera';
+import { carLook, diecastMesh, type CarLook } from './gl/carModel';
 import { buildCity, palette3D, type Palette3D } from './gl/city3d';
 import { DAY_LIGHT, NIGHT_LIGHT } from './gl/lighting';
 import { groundHit, mat4Invert, mat4TransformPoint } from './gl/mat';
 import { MeshBuffer } from './gl/mesh';
 import { GLRenderer, type StaticTile } from './gl/renderer';
 import { DRIVE_COPY, NAV_COPY, chapterTitle, stepHint } from '../story/copy';
+import type { BodyStyle } from './carSpec';
 
 /** What the server page hands the map (PII-free: names, handles, levels, titles). */
 export interface DriveWorldData {
   districtId: string;
   viewerId: string;
   home: { name: string; level: number };
-  car: { label: string };
+  /** The featured diecast: its name, and how the 3D model is styled (carSpec.ts). */
+  car: { label: string; style: BodyStyle; paint: string | null };
   neighbours: NeighbourInput[];
   meetups: MeetupInput[];
   flags: { shop: boolean; meetups: boolean; market: boolean };
@@ -225,6 +227,8 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
   const announcedRef = useRef<Set<string>>(new Set());
   const labelsRef = useRef<HTMLDivElement>(null);
   const labelPoolRef = useRef<HTMLSpanElement[]>([]);
+  const lookRef = useRef<CarLook | null>(null);
+  const odometerRef = useRef(0);
 
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [mode, setModeState] = useState<ViewMode>(() =>
@@ -307,6 +311,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         minimapRef.current = new Minimap(world, 112);
         pal3dRef.current = palette3D(pal);
         tilesRef.current = buildCity(world, pal3dRef.current);
+        lookRef.current = carLook(data.car.style, data.car.paint ?? pal.playerCar, pal.night);
         if (data.story?.step)
           setTarget(placeForStep(ps, data.story.step.event, visitedRef.current, [car.x, car.y]));
         setPhase('ready');
@@ -531,6 +536,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         }
         const next = stepCar(world, car, controls, dt);
         carRef.current = next;
+        odometerRef.current += next.speed * dt;
         stepVehicles(world, vehiclesRef.current, dt, [next.x, next.y], traffic);
         const here = routeRef.current
           ? null
@@ -681,6 +687,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
             pal3dRef.current = palette3D(pal);
             tilesRef.current = buildCity(world, pal3dRef.current);
             glRef.current?.setStatic(tilesRef.current);
+            lookRef.current = carLook(data.car.style, data.car.paint ?? pal.playerCar, pal.night);
           }
         }
         const pal3d = pal3dRef.current;
@@ -711,7 +718,16 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
           lastVpRef.current = vp;
           const dyn = dynRef.current;
           dyn.reset();
-          carMesh(dyn, next, pal3d);
+          const look = lookRef.current;
+          const under = onRoad(world, next.x, next.y) ? pal3d.asphalt : pal3d.ground;
+          if (look)
+            diecastMesh(
+              dyn,
+              next,
+              look,
+              [under[0] * 0.55, under[1] * 0.55, under[2] * 0.55],
+              odometerRef.current
+            );
           for (const v of vehiclesRef.current) {
             if (Math.hypot(v.x - next.x, v.y - next.y) > 420) continue;
             vehicleMesh(dyn, v, pal3d);
@@ -790,7 +806,17 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
       ro.disconnect();
       if (carRef.current) savePosition(data.districtId, carRef.current);
     };
-  }, [phase, places, reducedMotion, data.districtId, data.story, glFailed, guide]);
+  }, [
+    phase,
+    places,
+    reducedMotion,
+    data.districtId,
+    data.story,
+    data.car.style,
+    data.car.paint,
+    glFailed,
+    guide,
+  ]);
 
   // dispose WebGL on unmount
   useEffect(

@@ -1,6 +1,6 @@
 // The chase camera and the moving things (MV-W15, pure except for the buffer it fills).
 import type { Vehicle } from '../city/traffic';
-import { CAR, type Car } from '../city/world';
+import type { Car } from '../city/world';
 import type { Palette3D } from './city3d';
 import { mat4LookAt, mat4Multiply, mat4Perspective, type Mat4, type Vec3 } from './mat';
 import type { Point } from '../city/types';
@@ -51,65 +51,6 @@ export function forwardOf(cam: ChaseCamera): Vec3 {
   const dz = cam.target[2] - cam.eye[2];
   const l = Math.hypot(dx, dz) || 1;
   return [dx / l, 0, dz / l];
-}
-
-/** The player's car: body, cabin, four wheels, headlights (emissive), tail lights. */
-export function carMesh(buf: MeshBuffer, car: Car, p: Palette3D): void {
-  const { x, y: z, heading } = car;
-  const c = Math.cos(heading);
-  const s = Math.sin(heading);
-  const dark: Vec3 = [p.playerCar[0] * 0.75, p.playerCar[1] * 0.75, p.playerCar[2] * 0.75];
-  orientedBox(buf, x, z, heading, CAR.halfL, CAR.halfW, 0.35, 0.75, p.playerCar, p.playerCar);
-  orientedBox(buf, x - c * 0.35, z - s * 0.35, heading, 0.95, 0.8, 1.1, 0.7, dark, p.playerCabin);
-  const wheel: Vec3 = [0.08, 0.08, 0.08];
-  for (const [dl, dw] of [
-    [1.3, 0.95],
-    [1.3, -0.95],
-    [-1.3, 0.95],
-    [-1.3, -0.95],
-  ]) {
-    orientedBox(
-      buf,
-      x + c * dl! - s * dw!,
-      z + s * dl! + c * dw!,
-      heading,
-      0.35,
-      0.12,
-      0,
-      0.6,
-      wheel,
-      wheel
-    );
-  }
-  const hl: Vec3 = p.window;
-  for (const dw of [0.6, -0.6]) {
-    orientedBox(
-      buf,
-      x + c * (CAR.halfL + 0.02) - s * dw,
-      z + s * (CAR.halfL + 0.02) + c * dw,
-      heading,
-      0.05,
-      0.18,
-      0.6,
-      0.25,
-      hl,
-      hl,
-      1
-    );
-    orientedBox(
-      buf,
-      x - c * (CAR.halfL + 0.02) - s * dw,
-      z - s * (CAR.halfL + 0.02) + c * dw,
-      heading,
-      0.05,
-      0.18,
-      0.6,
-      0.25,
-      [0.9, 0.15, 0.1],
-      [0.9, 0.15, 0.1],
-      1
-    );
-  }
 }
 
 export function vehicleMesh(buf: MeshBuffer, v: Vehicle, p: Palette3D): void {
