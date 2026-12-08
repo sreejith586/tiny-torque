@@ -1,20 +1,32 @@
 // The chase camera and the moving things (MV-W15, pure except for the buffer it fills).
 import type { Vehicle } from '../city/traffic';
-import { CAR, type Car } from '../city/world';
+import type { Car } from '../city/world';
 import type { Palette3D } from './city3d';
 import { mat4LookAt, mat4Multiply, mat4Perspective, type Mat4, type Vec3 } from './mat';
-import { box, orientedBox, type MeshBuffer } from './mesh';
+import type { Point } from '../city/types';
+import { box, disc, orientedBox, ribbon, type MeshBuffer } from './mesh';
 
 export interface ChaseCamera {
   eye: Vec3;
   target: Vec3;
 }
 
+export type Showcase = 'rear' | 'front' | null;
+
 /** Where the camera wants to be: behind and above the car, looking a little ahead. Speed pulls
  *  it back and up so fast driving reads as fast. */
-export function chaseGoal(car: Car): ChaseCamera {
+export function chaseGoal(car: Car, showcase: Showcase = null): ChaseCamera {
   const fx = Math.cos(car.heading);
   const fz = Math.sin(car.heading);
+  if (showcase) {
+    // the showcase cameras (fixture harness `?cam=close` / `?cam=front`): low and near, for
+    // looking at the model from behind-right or front-left
+    const d = showcase === 'front' ? 1 : -1;
+    return {
+      eye: [car.x + d * (fx * 5.2 - fz * 1.8), 1.7, car.y + d * (fz * 5.2 + fx * 1.8)],
+      target: [car.x - d * fx * 0.8, 0.7, car.y - d * fz * 0.8],
+    };
+  }
   const back = 11 + Math.min(6, Math.abs(car.speed) * 0.25);
   const up = 4.6 + Math.min(2.5, Math.abs(car.speed) * 0.1);
   return {
@@ -50,65 +62,6 @@ export function forwardOf(cam: ChaseCamera): Vec3 {
   const dz = cam.target[2] - cam.eye[2];
   const l = Math.hypot(dx, dz) || 1;
   return [dx / l, 0, dz / l];
-}
-
-/** The player's car: body, cabin, four wheels, headlights (emissive), tail lights. */
-export function carMesh(buf: MeshBuffer, car: Car, p: Palette3D): void {
-  const { x, y: z, heading } = car;
-  const c = Math.cos(heading);
-  const s = Math.sin(heading);
-  const dark: Vec3 = [p.playerCar[0] * 0.75, p.playerCar[1] * 0.75, p.playerCar[2] * 0.75];
-  orientedBox(buf, x, z, heading, CAR.halfL, CAR.halfW, 0.35, 0.75, p.playerCar, p.playerCar);
-  orientedBox(buf, x - c * 0.35, z - s * 0.35, heading, 0.95, 0.8, 1.1, 0.7, dark, p.playerCabin);
-  const wheel: Vec3 = [0.08, 0.08, 0.08];
-  for (const [dl, dw] of [
-    [1.3, 0.95],
-    [1.3, -0.95],
-    [-1.3, 0.95],
-    [-1.3, -0.95],
-  ]) {
-    orientedBox(
-      buf,
-      x + c * dl! - s * dw!,
-      z + s * dl! + c * dw!,
-      heading,
-      0.35,
-      0.12,
-      0,
-      0.6,
-      wheel,
-      wheel
-    );
-  }
-  const hl: Vec3 = p.window;
-  for (const dw of [0.6, -0.6]) {
-    orientedBox(
-      buf,
-      x + c * (CAR.halfL + 0.02) - s * dw,
-      z + s * (CAR.halfL + 0.02) + c * dw,
-      heading,
-      0.05,
-      0.18,
-      0.6,
-      0.25,
-      hl,
-      hl,
-      1
-    );
-    orientedBox(
-      buf,
-      x - c * (CAR.halfL + 0.02) - s * dw,
-      z - s * (CAR.halfL + 0.02) + c * dw,
-      heading,
-      0.05,
-      0.18,
-      0.6,
-      0.25,
-      [0.9, 0.15, 0.1],
-      [0.9, 0.15, 0.1],
-      1
-    );
-  }
 }
 
 export function vehicleMesh(buf: MeshBuffer, v: Vehicle, p: Palette3D): void {
@@ -153,4 +106,55 @@ export function markerMesh(
     colour[2] * 0.7,
   ]);
   box(buf, x - 0.5, y, z - 0.5, x + 0.5, y + 1.0, z + 0.5, colour, colour, 1);
+}
+
+/** The guidance line on the road (W16): a glowing ribbon over what is still ahead, chevrons
+ *  every few metres so the direction reads at a glance, a pad at the end. Sits just above the
+ *  lane dashes so it never z-fights the carriageway. */
+export function routeMesh(
+  buf: MeshBuffer,
+  path: readonly Point[],
+  colour: Vec3,
+  t: number,
+  reduced: boolean
+): void {
+  if (path.length < 2) return;
+  ribbon(buf, path, 2.2, colour, 0.14, true, 0.85);
+  // chevrons: short bright bars that creep forward (a Google-Maps-style flow)
+  const phase = reduced ? 0 : (t / 90) % 9;
+  let carry = phase;
+  const bright: Vec3 = [
+    Math.min(1, colour[0] + 0.5),
+    Math.min(1, colour[1] + 0.5),
+    Math.min(1, colour[2] + 0.5),
+  ];
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i]!;
+    const b = path[i + 1]!;
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const l = Math.hypot(dx, dz);
+    if (l < 0.01) continue;
+    const ux = dx / l;
+    const uz = dz / l;
+    let d = carry;
+    while (d + 1.6 < l) {
+      ribbon(
+        buf,
+        [
+          [a[0] + ux * d, a[1] + uz * d],
+          [a[0] + ux * (d + 1.6), a[1] + uz * (d + 1.6)],
+        ],
+        1.1,
+        bright,
+        0.16,
+        false,
+        1
+      );
+      d += 9;
+    }
+    carry = d - l;
+  }
+  const end = path[path.length - 1]!;
+  disc(buf, end[0], end[1], 2.6, colour, 0.15, 14, 0.9);
 }

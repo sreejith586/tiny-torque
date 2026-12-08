@@ -581,6 +581,15 @@ test('drive map: canvas, step HUD, places as links (F-29 / W14, fixture harness)
   await expect(page.getByRole('link', { name: /Sunday market · Russel Market/ })).toBeVisible();
   expect(await places.count()).toBeGreaterThanOrEqual(6);
   await expect(page.getByText(/Map data © OpenStreetMap contributors/)).toBeVisible();
+  // W16: the step's place is guided — the banner names the destination and a real street, the
+  // lists under the canvas say what is along the way and nearby
+  const banner = page.getByRole('status', { name: 'Directions' });
+  await expect(banner).toBeVisible({ timeout: 10_000 });
+  await expect(banner).toContainText(/Rafiq’s Showroom/);
+  await expect(banner).toContainText(/\d+ m|\d\.\d km/);
+  await expect(banner.getByRole('button', { name: 'End' })).toBeVisible();
+  await expect(page.getByText('Nearby', { exact: true })).toBeVisible();
+  await expect(page.getByText('Along the way', { exact: true })).toBeVisible();
   // driving: arrow keys move the car (the HUD stays)
   await page
     .getByRole('img', { name: /MG Road/ })
@@ -590,4 +599,24 @@ test('drive map: canvas, step HUD, places as links (F-29 / W14, fixture harness)
   await page.waitForTimeout(400);
   await page.keyboard.up('ArrowRight');
   await expect(page.getByRole('button', { name: 'Forward' })).toBeVisible();
+});
+
+test('drive map: another collector on the streets — label, list, callout (F-29 / W16-08, ghost)', async ({
+  page,
+}) => {
+  const res = await page.goto('/world/drive?__visual=1&ghost=1');
+  test.skip(res?.status() !== 200, 'fixture harness is disabled on production deployments');
+  await expect(page.getByText('Bengaluru · MG Road', { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
+  // the harness's ghost (Rafiq in his Supra) is listed with distance and bearing…
+  await expect(page.getByText('Collectors on the road', { exact: true })).toBeVisible();
+  const row = page.getByRole('link', { name: /^Rafiq · Toyota Supra/ });
+  await expect(row).toBeVisible({ timeout: 10_000 });
+  await expect(row).toContainText(/\d+ m · (ahead|behind you|on your left|on your right)/);
+  await expect(row).toHaveAttribute('href', '/world/g/diecast_dxb?__visual=1');
+  // …drives past the viewer's garage, which calls him out
+  await expect(page.locator('span.level-pill[aria-live="polite"]')).toContainText(/Rafiq/, {
+    timeout: 60_000,
+  });
 });

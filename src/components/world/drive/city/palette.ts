@@ -50,6 +50,8 @@ export interface CityPalette {
   labelBg: string;
   night: boolean;
   window: string;
+  /** The guidance line on the road and the minimap (W16). */
+  navRoute: string;
 }
 
 const DAY: CityPalette = {
@@ -97,6 +99,7 @@ const DAY: CityPalette = {
   labelBg: 'rgba(255, 252, 245, 0.88)',
   night: false,
   window: '#f2b35c',
+  navRoute: '#1f6fe0',
 };
 
 const NIGHT: CityPalette = {
@@ -135,6 +138,7 @@ const NIGHT: CityPalette = {
   labelBg: 'rgba(20, 20, 24, 0.82)',
   night: true,
   window: '#f2b35c',
+  navRoute: '#5aa3ff',
 };
 
 /** Relative luminance of a CSS hex colour (0–1); non-hex values count as light. */
@@ -152,3 +156,89 @@ export function luminance(hex: string): number {
 export function cityPalette(themeBg: string): CityPalette {
   return luminance(themeBg) < 0.4 ? NIGHT : DAY;
 }
+
+// ---------------------------------------------------------------------------------------------
+// The player's diecast (W16-06, D-121): paints and liveries are facts about the toy cars, not
+// UI chrome — same exception as the city colours above.
+// ---------------------------------------------------------------------------------------------
+
+/** Diecast paints a hashed fallback picks from (Spectraflame-era: candy, metallic, two bold
+ *  flats) when the catalogue name says nothing about colour. */
+export const DIECAST_PAINTS: string[] = [
+  '#c8102e', // candy apple red
+  '#1f4fa3', // spectraflame blue
+  '#2e8b3d', // lime-ish racing green
+  '#f28c28', // orange
+  '#7b3fa0', // grape
+  '#1f9e9b', // teal
+  '#c9a227', // gold
+  '#cfd3d6', // silver
+  '#23252a', // gloss black
+];
+
+/** Well-known liveries by catalogue name (lower-case substring → paint). First match wins. */
+export const LIVERIES: Array<[string, string]> = [
+  ['skyline', '#2d5fb3'], // Bayside blue
+  ['gt-r', '#2d5fb3'],
+  ['supra', '#c21e2a'], // Renaissance red
+  ['gt3', '#3f8f3e'], // Lizard green
+  ['911', '#c8102e'], // Guards red
+  ['porsche', '#cfd3d6'],
+  ['ferrari', '#d7232c'], // Rosso corsa
+  ['lamborghini', '#f0c419'], // Giallo
+  ['mustang', '#1d62d1'], // Grabber blue
+  ['camaro', '#f5c518'],
+  ['corvette', '#c8102e'],
+  ['mini', '#174d33'], // British racing green
+  ['jaguar', '#174d33'],
+  ['m3', '#2b6cc4'],
+  ['civic', '#eeeeea'], // Championship white
+  ['defender', '#6b7d5a'], // Keswick / Pangea
+  ['land cruiser', '#d9cdb4'], // beige
+  ['range rover', '#2b2f36'],
+  ['g-class', '#1e2024'],
+  ['g 63', '#1e2024'],
+  ['jeep', '#b7a06a'],
+  ['raptor', '#2a5fb5'],
+  ['hilux', '#f0f0ee'],
+  ['beetle', '#9ad0e6'],
+  ['kombi', '#8fd1c8'],
+  ['bus', '#8fd1c8'],
+  ['ambulance', '#f0f0ee'],
+  ['taxi', '#f5c518'],
+  ['police', '#eeeeea'],
+];
+
+/** Shared diecast materials: window tint, chrome, tyre rubber, lamp lenses. */
+export const DIECAST_MATERIALS = {
+  glass: '#223042',
+  glassNight: '#30425a',
+  chrome: '#d9dde2',
+  tyre: '#17181a',
+  tyreWall: '#26272b',
+  headlamp: '#fff2c8',
+  taillamp: '#e5231b',
+  grille: '#1c1d20',
+  /** Black lower cladding, arch lips, bumpers on the off-roaders. */
+  cladding: '#2a2b2e',
+  /** Inside the wheel wells. */
+  well: '#0b0c0e',
+  plate: '#f4f1e8',
+  /** The contrast roof of a Mini, a Kombi's upper half, an auto's hood. */
+  contrastRoof: '#f3f1ea',
+  autoHood: '#1f2124',
+} as const;
+
+/** Street-car paints for the traffic fleet: what a real Bengaluru road looks like (white and
+ *  silver first), with the odd red and blue. */
+export const TRAFFIC_PAINTS: string[] = [
+  '#eeeeea',
+  '#d9dadb',
+  '#9c9ea3',
+  '#4a4d53',
+  '#1d1f23',
+  '#b8252b',
+  '#2b4f8f',
+  '#e8e4d6',
+  '#7a3f1f',
+];

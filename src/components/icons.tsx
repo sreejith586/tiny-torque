@@ -239,3 +239,46 @@ export function WorldIcon(props: IconProps) {
     </Base>
   );
 }
+
+// Turn-by-turn arrows for the drive HUD (W16). Not in the mockup (it has no navigation): drawn in
+// Base's stroke style so they sit with the rest of the set. `turn` rotates the straight arrow;
+// the U-turn and the arrival pin are their own paths.
+export function TurnIcon({
+  turn,
+  ...rest
+}: IconProps & {
+  turn: 'straight' | 'left' | 'right' | 'slight-left' | 'slight-right' | 'uturn' | 'arrive';
+}) {
+  if (turn === 'uturn')
+    return (
+      <Base {...rest}>
+        <path d="M16 20V9a4 4 0 0 0-8 0v5" />
+        <polyline points="4 11 8 15 12 11" />
+      </Base>
+    );
+  if (turn === 'arrive')
+    return (
+      <Base {...rest}>
+        <path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z" />
+        <circle cx="12" cy="10" r="2" />
+      </Base>
+    );
+  const deg =
+    turn === 'left'
+      ? -90
+      : turn === 'right'
+        ? 90
+        : turn === 'slight-left'
+          ? -45
+          : turn === 'slight-right'
+            ? 45
+            : 0;
+  return (
+    <Base {...rest}>
+      <g transform={`rotate(${deg} 12 12)`}>
+        <line x1="12" y1="20" x2="12" y2="5" />
+        <polyline points="6 11 12 5 18 11" />
+      </g>
+    </Base>
+  );
+}
