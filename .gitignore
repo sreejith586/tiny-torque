@@ -31,3 +31,6 @@ test-results/
 
 # OSM raw pulls for scripts/osm-district.mjs (regenerable)
 .cache/
+
+# Claude desktop app preview-server config (local machine only)
+.claude/launch.json
