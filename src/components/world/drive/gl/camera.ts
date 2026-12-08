@@ -11,11 +11,22 @@ export interface ChaseCamera {
   target: Vec3;
 }
 
+export type Showcase = 'rear' | 'front' | null;
+
 /** Where the camera wants to be: behind and above the car, looking a little ahead. Speed pulls
  *  it back and up so fast driving reads as fast. */
-export function chaseGoal(car: Car): ChaseCamera {
+export function chaseGoal(car: Car, showcase: Showcase = null): ChaseCamera {
   const fx = Math.cos(car.heading);
   const fz = Math.sin(car.heading);
+  if (showcase) {
+    // the showcase cameras (fixture harness `?cam=close` / `?cam=front`): low and near, for
+    // looking at the model from behind-right or front-left
+    const d = showcase === 'front' ? 1 : -1;
+    return {
+      eye: [car.x + d * (fx * 5.2 - fz * 1.8), 1.7, car.y + d * (fz * 5.2 + fx * 1.8)],
+      target: [car.x - d * fx * 0.8, 0.7, car.y - d * fz * 0.8],
+    };
+  }
   const back = 11 + Math.min(6, Math.abs(car.speed) * 0.25);
   const up = 4.6 + Math.min(2.5, Math.abs(car.speed) * 0.1);
   return {

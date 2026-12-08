@@ -52,6 +52,34 @@ export class MeshBuffer {
     this.tri(a, b, c, colour, e, n);
     this.tri(a, c, d, colour, e, n);
   }
+  /** Append a pre-built model (vertices in its own frame: x ahead, z right, y up) rotated by
+   *  `heading` about y and moved to (x, z) — the traffic's cached diecasts. */
+  appendRotated(src: Float32Array, x: number, z: number, heading: number): void {
+    const n = Math.floor(src.length / STRIDE);
+    this.ensure(n);
+    const c = Math.cos(heading);
+    const s = Math.sin(heading);
+    const d = this.data;
+    let o = this.count * STRIDE;
+    for (let i = 0; i < src.length; i += STRIDE) {
+      const px = src[i]!;
+      const pz = src[i + 2]!;
+      const nx = src[i + 3]!;
+      const nz = src[i + 5]!;
+      d[o] = x + c * px - s * pz;
+      d[o + 1] = src[i + 1]!;
+      d[o + 2] = z + s * px + c * pz;
+      d[o + 3] = c * nx - s * nz;
+      d[o + 4] = src[i + 4]!;
+      d[o + 5] = s * nx + c * nz;
+      d[o + 6] = src[i + 6]!;
+      d[o + 7] = src[i + 7]!;
+      d[o + 8] = src[i + 8]!;
+      d[o + 9] = src[i + 9]!;
+      o += STRIDE;
+    }
+    this.count += n;
+  }
   /** Start over (the dynamic buffer is rebuilt every frame). */
   reset(): void {
     this.count = 0;

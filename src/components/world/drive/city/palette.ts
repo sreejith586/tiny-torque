@@ -215,7 +215,30 @@ export const DIECAST_MATERIALS = {
   glassNight: '#30425a',
   chrome: '#d9dde2',
   tyre: '#17181a',
+  tyreWall: '#26272b',
   headlamp: '#fff2c8',
   taillamp: '#e5231b',
   grille: '#1c1d20',
+  /** Black lower cladding, arch lips, bumpers on the off-roaders. */
+  cladding: '#2a2b2e',
+  /** Inside the wheel wells. */
+  well: '#0b0c0e',
+  plate: '#f4f1e8',
+  /** The contrast roof of a Mini, a Kombi's upper half, an auto's hood. */
+  contrastRoof: '#f3f1ea',
+  autoHood: '#1f2124',
 } as const;
+
+/** Street-car paints for the traffic fleet: what a real Bengaluru road looks like (white and
+ *  silver first), with the odd red and blue. */
+export const TRAFFIC_PAINTS: string[] = [
+  '#eeeeea',
+  '#d9dadb',
+  '#9c9ea3',
+  '#4a4d53',
+  '#1d1f23',
+  '#b8252b',
+  '#2b4f8f',
+  '#e8e4d6',
+  '#7a3f1f',
+];

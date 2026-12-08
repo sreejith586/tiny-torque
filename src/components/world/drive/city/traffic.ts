@@ -2,15 +2,42 @@
 // autos, cars — deterministic from a seed, nothing shared, nothing server-side. They are scenery
 // with motion: no collisions with the player, no rules of the road beyond "drive on the left".
 import { dist, rng } from './geom';
+import { TRAFFIC_PAINTS } from './palette';
 import type { Point } from './types';
 import type { RoadSegment, World } from './world';
+import type { ShapeKey } from '../gl/carShapes';
 
 export type VehicleKind = 'bus' | 'auto' | 'car';
 
+/** What the fleet's cars are shaped like (W16-07): mostly the small sedans and hatches of a
+ *  Bengaluru street, the odd SUV, van, pickup, a Mini, a Beetle. */
+const CAR_SHAPES: ShapeKey[] = [
+  'sedan',
+  'hatch',
+  'sedan',
+  'suv',
+  'hatch',
+  'sedan',
+  'suv',
+  'van',
+  'hatch',
+  'mini',
+  'pickup',
+  'coupe',
+  'beetle',
+  'jimny',
+];
+
 export interface Vehicle {
   kind: VehicleKind;
-  /** Colour variant index. */
+  /** Colour variant index (the far-away box LOD). */
   v: number;
+  /** The diecast shape when close (bus / auto for the other kinds). */
+  shape: ShapeKey;
+  /** Body paint, hex; null = the city palette's bus blue / auto yellow. */
+  paint: string | null;
+  /** Metres travelled: turns the wheels. */
+  odo: number;
   seg: RoadSegment;
   /** Travelling a → b when true. */
   forward: boolean;
@@ -69,6 +96,14 @@ export function spawnVehicles(world: World, near: Point, count: number, seed: nu
     const v: Vehicle = {
       kind,
       v: Math.floor(r() * 7),
+      shape:
+        kind === 'bus'
+          ? 'bus'
+          : kind === 'auto'
+            ? 'auto'
+            : CAR_SHAPES[Math.floor(r() * CAR_SHAPES.length)]!,
+      paint: kind === 'car' ? TRAFFIC_PAINTS[Math.floor(r() * TRAFFIC_PAINTS.length)]! : null,
+      odo: r() * 10,
       seg,
       forward: seg.road.o ? true : r() < 0.5,
       t: r(),
@@ -95,6 +130,7 @@ export function stepVehicles(
   for (let i = 0; i < vehicles.length; i++) {
     const v = vehicles[i]!;
     v.t += (v.speed * dt) / v.seg.len;
+    v.odo += v.speed * dt;
     while (v.t >= 1) {
       const over = (v.t - 1) * v.seg.len;
       const endNode = v.forward ? v.seg.b : v.seg.a;

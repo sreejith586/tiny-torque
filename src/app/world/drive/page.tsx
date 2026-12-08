@@ -10,9 +10,11 @@ import { listOpenGarages, type WorldOpenGarageRow } from '@/domain/world';
 import DriveMapLoader from '@/components/world/drive/DriveMapLoader';
 import type { DriveStory, DriveWorldData } from '@/components/world/drive/DriveMap';
 import { DEFAULT_DISTRICT, DISTRICTS } from '@/components/world/drive/city/districts';
-import { carSpecFor, isBodyStyle } from '@/components/world/drive/carSpec';
+import { carSpecFor } from '@/components/world/drive/carSpec';
+import { isShapeKey } from '@/components/world/drive/gl/carShapes';
 import { DRIVE_COPY } from '@/components/world/story/copy';
 import {
+  FIXTURE_GHOST_COLLECTOR,
   FIXTURE_MEETUPS,
   FIXTURE_PROFILE,
   FIXTURE_STORY,
@@ -75,18 +77,34 @@ export default async function WorldDrivePage({
   let open: WorldOpenGarageRow[] = FIXTURE_WORLD_OPEN;
   let meetups: MeetupListItem[] = FIXTURE_MEETUPS;
   let viewerId = FIXTURE_PROFILE.id;
+  // W16-08: other collectors on the streets — the harness simulates one (`?ghost=1`), the real
+  // thing is a Realtime presence channel behind `world_presence`
+  let presence: DriveWorldData['presence'] = {
+    enabled: false,
+    ghost: harness && sp.ghost === '1' ? FIXTURE_GHOST_COLLECTOR : null,
+    me: { handle: FIXTURE_PROFILE.handle, name: FIXTURE_PROFILE.display_name },
+  };
   if (!harness) {
     viewerId = userId;
     const supabase = await createClient();
     const ctx = { userId };
-    const [storyOn, shopOn, meetupsOn] = await Promise.all([
+    const [storyOn, shopOn, meetupsOn, presenceOn] = await Promise.all([
       isFlagEnabled(supabase, 'world_story', ctx),
       isFlagEnabled(supabase, 'world_shop', ctx),
       isFlagEnabled(supabase, 'world_meetups', ctx),
+      isFlagEnabled(supabase, 'world_presence', ctx),
     ]);
     if (!storyOn) notFound();
     flags = { shop: shopOn, meetups: meetupsOn, market: true };
     const profile = await getProfile(supabase, userId).catch(() => null);
+    presence = {
+      enabled: presenceOn,
+      ghost: null,
+      me: {
+        handle: profile?.handle ?? '',
+        name: profile?.display_name ?? own.garage.name,
+      },
+    };
     const country = profile?.country_code ?? null;
     const [near, all, upcoming, st] = await Promise.all([
       country
@@ -117,6 +135,7 @@ export default async function WorldDrivePage({
       : null) ??
     items[0] ??
     null;
+  const spec = featured ? carSpecFor(featured.brand, featured.model) : null;
   const data: DriveWorldData = {
     districtId,
     viewerId,
@@ -124,11 +143,14 @@ export default async function WorldDrivePage({
     car: featured
       ? {
           label: `${featured.brand} ${featured.model ?? ''}`.trim(),
-          ...carSpecFor(featured.brand, featured.model),
-          // the fixture harness can preview any body style (`?car=suv`), never production
-          ...(harness && isBodyStyle(sp.car) ? { style: sp.car } : {}),
+          shape: spec!.shape,
+          paint: spec!.paint,
+          // the fixture harness can preview any shape (`?car=suv`, `?car=p911`), never production
+          ...(harness && isShapeKey(sp.car) ? { shape: sp.car } : {}),
         }
-      : { label: 'No car yet', style: 'coupe', paint: null },
+      : { label: 'No car yet', shape: 'coupe', paint: null },
+    showcase: harness ? (sp.cam === 'close' ? 'rear' : sp.cam === 'front' ? 'front' : null) : null,
+    presence,
     neighbours: open
       .filter((g) => g.user_id !== userId && g.handle && g.name)
       .map((g) => ({

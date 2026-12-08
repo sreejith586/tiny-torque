@@ -14,6 +14,20 @@ describe('carSpecFor', () => {
     expect(carSpecFor('Maisto', 'Toyota Camry').style).toBe('sedan'); // nothing matched
   });
 
+  it('picks a signature shape for the famous cars and the generic body for the rest', () => {
+    expect(carSpecFor('Hot Wheels', 'Nissan Skyline GT-R (R34)').shape).toBe('r34');
+    expect(carSpecFor('Mini GT', 'Porsche 911 GT3 RS').shape).toBe('p911');
+    expect(carSpecFor('Matchbox', 'Land Rover Defender 110').shape).toBe('defender');
+    expect(carSpecFor('Greenlight', 'VW T2 Kombi').shape).toBe('kombi');
+    expect(carSpecFor('Hot Wheels', 'Ford Mustang GT').shape).toBe('mustang');
+    expect(carSpecFor('Hot Wheels', 'Mini Cooper S').shape).toBe('mini');
+    expect(carSpecFor('Mini GT', 'Lamborghini Huracán').shape).toBe('wedge');
+    expect(carSpecFor('Tomica', 'Toyota Land Cruiser').shape).toBe('suv');
+    expect(carSpecFor('Maisto', 'Toyota Camry').shape).toBe('sedan');
+    // a signature that disagrees with the body style loses to the style
+    expect(carSpecFor('Minichamps', 'Porsche Cayenne').shape).toBe('suv');
+  });
+
   it('is not fooled by digits inside other numbers or brands', () => {
     // "86" is a coupe only as its own token; "Mini GT" is a brand, the 911 wins over it
     expect(carSpecFor('Kyosho', 'Toyota 86').style).toBe('coupe');
