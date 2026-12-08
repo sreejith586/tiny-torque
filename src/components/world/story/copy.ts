@@ -79,6 +79,8 @@ export const DRIVE_COPY = {
   alongTheWay: 'Along the way',
   nothingNearby: 'Nothing named within half a kilometre — keep driving.',
   endRoute: 'End',
+  collectors: 'Collectors on the road',
+  noCollectors: 'No other collector on these streets right now.',
 } as const;
 
 /** Guidance copy (W16): turn banners, detours, the nearby list. */
@@ -108,6 +110,13 @@ export const NAV_COPY = {
   noRoad: 'Back onto a road for a new route',
   then: 'then',
   passing: (label: string) => `Passing ${label}`,
+  /** Another collector within a few car lengths (W16-08): who, their car, which side. */
+  collector: (name: string, car: string, b: 'ahead' | 'left' | 'right' | 'behind'): string =>
+    b === 'ahead'
+      ? `${name} is just ahead · ${car}`
+      : b === 'behind'
+        ? `${name} is right behind you · ${car}`
+        : `${name} passing on your ${b} · ${car}`,
   bearing: (b: 'ahead' | 'left' | 'right' | 'behind'): string =>
     b === 'ahead'
       ? 'ahead'

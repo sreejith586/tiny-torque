@@ -19,6 +19,8 @@ import {
   buildNotables,
   formatDistance,
   nearbyOf,
+  bearingFrom,
+  type Bearing,
   planRoute,
   progressOn,
   remainingPath,
@@ -63,15 +65,19 @@ import {
   vehicleMesh,
   viewProjection,
   type ChaseCamera,
+  type Showcase,
 } from './gl/camera';
-import { carLook, diecastMesh, type CarLook } from './gl/carModel';
+import { DiecastCache, carLook, diecastMesh, type CarLook } from './gl/carModel';
+import { createClient } from '@/lib/supabase/client';
+import { joinDrivePresence, type Collector, type DrivePresence } from './presence';
+import { spawnGhost, stepGhost, type Ghost } from './city/ghost';
+import type { ShapeKey } from './gl/carShapes';
 import { buildCity, palette3D, type Palette3D } from './gl/city3d';
 import { DAY_LIGHT, NIGHT_LIGHT } from './gl/lighting';
-import { groundHit, mat4Invert, mat4TransformPoint } from './gl/mat';
+import { groundHit, mat4Invert, mat4TransformPoint, type Vec3 } from './gl/mat';
 import { MeshBuffer } from './gl/mesh';
 import { GLRenderer, type StaticTile } from './gl/renderer';
 import { DRIVE_COPY, NAV_COPY, chapterTitle, stepHint } from '../story/copy';
-import type { BodyStyle } from './carSpec';
 
 /** What the server page hands the map (PII-free: names, handles, levels, titles). */
 export interface DriveWorldData {
@@ -79,7 +85,17 @@ export interface DriveWorldData {
   viewerId: string;
   home: { name: string; level: number };
   /** The featured diecast: its name, and how the 3D model is styled (carSpec.ts). */
-  car: { label: string; style: BodyStyle; paint: string | null };
+  car: { label: string; shape: ShapeKey; paint: string | null };
+  /** Fixture harness only: a low showcase camera for looking at the model (`?cam=close` from
+   *  behind-right, `?cam=front` from front-left). */
+  showcase?: Showcase;
+  /** W16-08: other collectors on the streets (a Realtime presence channel behind
+   *  `world_presence`); `ghost` is the harness's simulated one (`?ghost=1`). */
+  presence: {
+    enabled: boolean;
+    ghost: { handle: string; name: string; car: string; shape: ShapeKey; paint: string } | null;
+    me: { handle: string; name: string };
+  };
   neighbours: NeighbourInput[];
   meetups: MeetupInput[];
   flags: { shop: boolean; meetups: boolean; market: boolean };
@@ -127,6 +143,25 @@ interface AlongItem {
 }
 
 /** Live guidance state (refs, not React state: it changes every frame). */
+/** Another collector as drawn: the last pose received and the smoothed one on screen. */
+interface Shown {
+  c: Collector;
+  x: number;
+  y: number;
+  heading: number;
+  odo: number;
+  seenAt: number;
+}
+
+interface CollectorItem {
+  id: string;
+  name: string;
+  handle: string;
+  car: string;
+  distance: number;
+  bearing: Bearing;
+}
+
 interface Guidance {
   route: NavRoute;
   /** Set by the story step rather than the driver: a new step re-targets it. */
@@ -229,6 +264,14 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
   const labelPoolRef = useRef<HTMLSpanElement[]>([]);
   const lookRef = useRef<CarLook | null>(null);
   const odometerRef = useRef(0);
+  /** The traffic's and the other collectors' cached diecasts (W16-07). */
+  const cacheRef = useRef<DiecastCache>(new DiecastCache(4));
+  const looksRef = useRef<Map<string, CarLook>>(new Map());
+  /** W16-08: the other collectors on the channel (plus the harness's ghost). */
+  const othersRef = useRef<Map<string, Shown>>(new Map());
+  const presenceRef = useRef<DrivePresence | null>(null);
+  const ghostRef = useRef<Ghost | null>(null);
+  const calledRef = useRef<Map<string, number>>(new Map());
 
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [mode, setModeState] = useState<ViewMode>(() =>
@@ -247,6 +290,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
   const [alongWay, setAlongWay] = useState<AlongItem[]>([]);
   const [nearbyList, setNearbyList] = useState<NearbyItem[]>([]);
   const [passing, setPassing] = useState<string | null>(null);
+  const [collectors, setCollectors] = useState<CollectorItem[]>([]);
   const [reducedMotion, setReducedMotion] = useState(
     () =>
       typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -264,6 +308,59 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
   useEffect(() => {
     modeRef.current = glFailed ? 'map' : mode;
   }, [mode, glFailed]);
+
+  // W16-08: join the district's presence channel once the map is up (never in the harness)
+  useEffect(() => {
+    if (phase !== 'ready' || !data.presence.enabled) return;
+    let p: DrivePresence | null = null;
+    try {
+      p = joinDrivePresence(
+        createClient(),
+        data.districtId,
+        data.viewerId,
+        {
+          handle: data.presence.me.handle,
+          name: data.presence.me.name,
+          car: data.car.label,
+          shape: data.car.shape,
+          paint: data.car.paint,
+        },
+        (others) => {
+          const map = othersRef.current;
+          const seen = new Set<string>();
+          const now = performance.now();
+          for (const c of others) {
+            seen.add(c.id);
+            const cur = map.get(c.id);
+            if (cur) {
+              cur.c = c;
+              cur.seenAt = now;
+            } else map.set(c.id, { c, x: c.x, y: c.y, heading: c.heading, odo: 0, seenAt: now });
+          }
+          for (const id of [...map.keys()]) if (!seen.has(id) && id !== 'ghost') map.delete(id);
+        }
+      );
+    } catch {
+      p = null; // no Supabase env (a static render): nobody to see
+    }
+    presenceRef.current = p;
+    const others = othersRef.current;
+    return () => {
+      p?.leave();
+      presenceRef.current = null;
+      for (const id of [...others.keys()]) if (id !== 'ghost') others.delete(id);
+    };
+  }, [
+    phase,
+    data.presence.enabled,
+    data.presence.me.handle,
+    data.presence.me.name,
+    data.districtId,
+    data.viewerId,
+    data.car.label,
+    data.car.shape,
+    data.car.paint,
+  ]);
 
   // reduced motion
   useEffect(() => {
@@ -301,6 +398,34 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
           car = { x: at[0], y: at[1], heading: headingAlong(world, at, 0), speed: 0 };
         }
         carRef.current = car;
+        if (data.presence.ghost) {
+          // the harness's other collector: 140 m up the road, facing the viewer, then the places
+          // in a loop (city/ghost.ts)
+          const g = data.presence.ghost;
+          const ghost = spawnGhost(world, ps, [car.x, car.y]);
+          const gc = ghost.car;
+          ghostRef.current = ghost;
+          othersRef.current.set('ghost', {
+            c: {
+              id: 'ghost',
+              handle: g.handle,
+              name: g.name,
+              car: g.car,
+              shape: g.shape,
+              paint: g.paint,
+              x: gc.x,
+              y: gc.y,
+              heading: gc.heading,
+              speed: 0,
+              at: Date.now(),
+            },
+            x: gc.x,
+            y: gc.y,
+            heading: gc.heading,
+            odo: 0,
+            seenAt: performance.now(),
+          });
+        }
         camRef.current = chaseGoal(car);
         const phone = (wrapRef.current?.clientWidth ?? 800) < 600;
         vehiclesRef.current = spawnVehicles(world, [car.x, car.y], phone ? 22 : 40, 7);
@@ -311,7 +436,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         minimapRef.current = new Minimap(world, 112);
         pal3dRef.current = palette3D(pal);
         tilesRef.current = buildCity(world, pal3dRef.current);
-        lookRef.current = carLook(data.car.style, data.car.paint ?? pal.playerCar, pal.night);
+        lookRef.current = carLook(data.car.shape, data.car.paint ?? pal.playerCar, pal.night);
         if (data.story?.step)
           setTarget(placeForStep(ps, data.story.step.event, visitedRef.current, [car.x, car.y]));
         setPhase('ready');
@@ -483,10 +608,13 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
     let hudKey = '';
     let lastNearbyList = 0;
     let nearbyKey = '';
+    let collectorsKey = '';
     let passingUntil = 0;
     let view = { width: 0, height: 0 };
     let dpr = 1;
     const traffic = rng(11);
+    const diecastRange = (wrap.clientWidth || 800) < 600 ? 60 : 100;
+    let diecastCount = 0;
     const resize = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       const r = wrap.getBoundingClientRect();
@@ -537,6 +665,65 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         const next = stepCar(world, car, controls, dt);
         carRef.current = next;
         odometerRef.current += next.speed * dt;
+        presenceRef.current?.update(next);
+        // the harness's ghost: drive the places in a loop, home first
+        const ghost = ghostRef.current;
+        if (ghost) {
+          stepGhost(world, ghost, placesNow, dt);
+          const sh = othersRef.current.get('ghost');
+          if (sh) {
+            sh.c = {
+              ...sh.c,
+              x: ghost.car.x,
+              y: ghost.car.y,
+              heading: ghost.car.heading,
+              speed: ghost.car.speed,
+              at: Date.now(),
+            };
+            sh.seenAt = now;
+          }
+        }
+        // other collectors: dead-reckon from the last pose, smooth, call out a close pass
+        const others = othersRef.current;
+        if (others.size) {
+          const k = 1 - Math.exp(-5 * dt);
+          const wall = Date.now();
+          for (const [id, s] of others) {
+            if (id !== 'ghost' && now - s.seenAt > 45_000) {
+              others.delete(id);
+              continue;
+            }
+            const ahead = Math.min(1.5, Math.max(0, (wall - s.c.at) / 1000)) * s.c.speed;
+            const tx = s.c.x + Math.cos(s.c.heading) * ahead;
+            const ty = s.c.y + Math.sin(s.c.heading) * ahead;
+            const dx = tx - s.x;
+            const dy = ty - s.y;
+            if (Math.hypot(dx, dy) > 40) {
+              s.x = tx;
+              s.y = ty;
+              s.heading = s.c.heading;
+            } else {
+              s.x += dx * k;
+              s.y += dy * k;
+              let dh = s.c.heading - s.heading;
+              while (dh > Math.PI) dh -= 2 * Math.PI;
+              while (dh < -Math.PI) dh += 2 * Math.PI;
+              s.heading += dh * k;
+              s.odo += Math.hypot(dx * k, dy * k);
+            }
+            const d = dist(next.x, next.y, s.x, s.y);
+            const calledAt = calledRef.current.get(id) ?? -Infinity;
+            if (d < 28 && now - calledAt > 20_000) {
+              calledRef.current.set(id, now);
+              passingUntil = now + 4000;
+              setPassing(NAV_COPY.collector(s.c.name, s.c.car, bearingFrom(next, s.x, s.y)));
+              track('world.drive_collector_passed', {
+                district: data.districtId,
+                ghost: id === 'ghost',
+              });
+            }
+          }
+        }
         stepVehicles(world, vehiclesRef.current, dt, [next.x, next.y], traffic);
         const here = routeRef.current
           ? null
@@ -666,6 +853,25 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
             nearbyKey = key;
             setNearbyList(list);
           }
+          const cl: CollectorItem[] = [];
+          for (const s of othersRef.current.values())
+            cl.push({
+              id: s.c.id,
+              name: s.c.name,
+              handle: s.c.handle,
+              car: s.c.car,
+              distance: dist(next.x, next.y, s.x, s.y),
+              bearing: bearingFrom(next, s.x, s.y),
+            });
+          cl.sort((a, b) => a.distance - b.distance);
+          const top = cl.slice(0, 5);
+          const ckey = top
+            .map((c) => `${c.id}:${Math.round(c.distance / 10)}:${c.bearing}`)
+            .join(',');
+          if (ckey !== collectorsKey) {
+            collectorsKey = ckey;
+            setCollectors(top);
+          }
         }
         if (now - lastRoad > 300) {
           lastRoad = now;
@@ -687,7 +893,9 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
             pal3dRef.current = palette3D(pal);
             tilesRef.current = buildCity(world, pal3dRef.current);
             glRef.current?.setStatic(tilesRef.current);
-            lookRef.current = carLook(data.car.style, data.car.paint ?? pal.playerCar, pal.night);
+            lookRef.current = carLook(data.car.shape, data.car.paint ?? pal.playerCar, pal.night);
+            cacheRef.current.clear();
+            looksRef.current.clear();
           }
         }
         const pal3d = pal3dRef.current;
@@ -695,7 +903,7 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         if (modeRef.current === 'drive' && gl && pal3d) {
           canvas.style.visibility = 'hidden';
           glCanvas.style.visibility = 'visible';
-          const goal = chaseGoal(next);
+          const goal = chaseGoal(next, data.showcase ?? null);
           if (buildingAt(world, goal.eye[0], goal.eye[2])) {
             // the camera would be inside a building: come in close, then look from above
             const fx = Math.cos(next.heading);
@@ -728,9 +936,50 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
               [under[0] * 0.55, under[1] * 0.55, under[2] * 0.55],
               odometerRef.current
             );
+          // traffic: diecast models up close (cached, stamped), the box LOD further out
+          const palNow = paletteRef.current;
+          const roadShadow: Vec3 = [
+            pal3d.asphalt[0] * 0.55,
+            pal3d.asphalt[1] * 0.55,
+            pal3d.asphalt[2] * 0.55,
+          ];
+          diecastCount = 0;
           for (const v of vehiclesRef.current) {
-            if (Math.hypot(v.x - next.x, v.y - next.y) > 420) continue;
-            vehicleMesh(dyn, v, pal3d);
+            const d = Math.hypot(v.x - next.x, v.y - next.y);
+            if (d > 420) continue;
+            if (d > diecastRange || !palNow) {
+              vehicleMesh(dyn, v, pal3d);
+              continue;
+            }
+            const hex = v.paint ?? (v.kind === 'bus' ? palNow.bmtcBlue : palNow.autoYellow);
+            const key = `${v.shape}|${hex}`;
+            let lk = looksRef.current.get(key);
+            if (!lk) {
+              lk = carLook(v.shape, hex, palNow.night);
+              looksRef.current.set(key, lk);
+            }
+            cacheRef.current.stamp(dyn, lk, roadShadow, 'traffic', v, v.odo);
+            diecastCount++;
+          }
+          // the other collectors: their own diecasts, full detail up close
+          for (const s of othersRef.current.values()) {
+            const d = Math.hypot(s.x - next.x, s.y - next.y);
+            if (d > 420 || !palNow) continue;
+            const hex = s.c.paint ?? palNow.playerCar;
+            const key = `${s.c.shape}|${hex}`;
+            let lk = looksRef.current.get(key);
+            if (!lk) {
+              lk = carLook(s.c.shape, hex, palNow.night);
+              looksRef.current.set(key, lk);
+            }
+            cacheRef.current.stamp(
+              dyn,
+              lk,
+              roadShadow,
+              d < diecastRange ? 'full' : 'traffic',
+              s,
+              s.odo
+            );
           }
           if (stepTarget)
             markerMesh(
@@ -747,7 +996,15 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
           gl.viewDistance = light.fogFar + 90;
           const drawn = gl.frame(vp, cam.eye, forwardOf(cam), light, dyn.slice(), dyn.count);
           if (notables)
-            placeLabels(labelsRef.current, labelPoolRef.current, notables, next, vp, view);
+            placeLabels(
+              labelsRef.current,
+              labelPoolRef.current,
+              notables,
+              next,
+              vp,
+              view,
+              [...othersRef.current.values()].map((s) => ({ label: s.c.name, x: s.x, y: s.y }))
+            );
           if (debug)
             (window as unknown as { __gl?: unknown }).__gl = {
               drawn,
@@ -782,6 +1039,18 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
             mode: modeRef.current,
             tiles: tilesRef.current?.length ?? 0,
             vehicles: vehiclesRef.current.length,
+            diecast: diecastCount,
+            others: othersRef.current.size,
+            ghost: ghostRef.current
+              ? {
+                  x: ghostRef.current.car.x,
+                  y: ghostRef.current.car.y,
+                  speed: ghostRef.current.car.speed,
+                  path: ghostRef.current.path?.length ?? null,
+                  index: ghostRef.current.index,
+                  next: ghostRef.current.next,
+                }
+              : null,
             notables: notablesRef.current?.all.length ?? null,
             stepTarget: stepTarget?.id ?? null,
             skipAuto: skipAutoRef.current,
@@ -812,7 +1081,8 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
     reducedMotion,
     data.districtId,
     data.story,
-    data.car.style,
+    data.car.shape,
+    data.showcase,
     data.car.paint,
     glFailed,
     guide,
@@ -1300,6 +1570,38 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
         </>
       )}
 
+      {phase === 'ready' && (data.presence.enabled || data.presence.ghost) && (
+        <>
+          <div className="section-title">{DRIVE_COPY.collectors}</div>
+          {collectors.length ? (
+            <div className="panel">
+              {collectors.map((c) => (
+                <Link
+                  key={c.id}
+                  href={`/world/g/${c.handle}${data.hrefSuffix}`}
+                  className="toggle-row"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <span>
+                    <span style={{ fontWeight: 600 }}>{c.name}</span>{' '}
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      · {c.car}
+                    </span>
+                  </span>
+                  <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                    {formatDistance(c.distance)} · {NAV_COPY.bearing(c.bearing)}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="muted" style={{ fontSize: 12 }}>
+              {DRIVE_COPY.noCollectors}
+            </p>
+          )}
+        </>
+      )}
+
       <div className="section-title">{DRIVE_COPY.places}</div>
       {phase === 'ready' ? (
         <div className="panel">
@@ -1336,16 +1638,32 @@ export default function DriveMap({ data }: { data: DriveWorldData }) {
 /** Float a name over each notable in view (W16): projected through the frame's view-projection,
  *  nearest first, never overlapping, dimmer with distance. A small pool of spans is reused —
  *  this runs every frame, so no React here. */
+interface FloatingLabel {
+  label: string;
+  x: number;
+  y: number;
+  h: number;
+  strong: boolean;
+  d: number;
+}
+
 function placeLabels(
   layer: HTMLDivElement | null,
   pool: HTMLSpanElement[],
   notables: NotableIndex,
   car: Car,
   vp: Float32Array,
-  view: { width: number; height: number }
+  view: { width: number; height: number },
+  people: Array<{ label: string; x: number; y: number }> = []
 ): void {
   if (!layer) return;
-  const cands: Array<{ n: NotableIndex['all'][number]; d: number }> = [];
+  const cands: FloatingLabel[] = [];
+  // the other collectors first: a name over the roof, never crowded out by a building
+  for (const p of people) {
+    const d = dist(car.x, car.y, p.x, p.y);
+    if (d <= LABEL_RANGE)
+      cands.push({ label: p.label, x: p.x, y: p.y, h: 2.4, strong: true, d: -1 });
+  }
   for (const n of notables.hash.query(
     car.x - LABEL_RANGE,
     car.y - LABEL_RANGE,
@@ -1353,13 +1671,15 @@ function placeLabels(
     car.y + LABEL_RANGE
   )) {
     const d = dist(car.x, car.y, n.x, n.y);
-    if (d <= LABEL_RANGE) cands.push({ n, d });
+    if (d <= LABEL_RANGE)
+      cands.push({ label: n.label, x: n.x, y: n.y, h: n.h, strong: n.kind === 'place', d });
   }
   cands.sort((a, b) => a.d - b.d);
   const placed: Array<[number, number]> = [];
   let used = 0;
-  for (const { n, d } of cands) {
-    if (used >= 7) break;
+  for (const n of cands) {
+    const d = Math.max(0, n.d);
+    if (used >= 8) break;
     // behind the camera: w ≤ 0
     const w = vp[3]! * n.x + vp[7]! * n.h + vp[11]! * n.y + vp[15]!;
     if (w <= 0.5) continue;
@@ -1386,7 +1706,7 @@ function placeLabels(
       pool.push(el);
     }
     if (el.textContent !== n.label) el.textContent = n.label;
-    el.style.fontWeight = n.kind === 'place' ? '600' : '500';
+    el.style.fontWeight = n.strong ? '600' : '500';
     el.style.opacity = d > 120 ? '0.6' : '0.92';
     el.style.transform = `translate(-50%, -100%) translate(${sx.toFixed(0)}px, ${sy.toFixed(0)}px)`;
     el.style.display = 'inline-block';

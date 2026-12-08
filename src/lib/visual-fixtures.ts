@@ -1,3 +1,4 @@
+import { carSpecFor } from '@/components/world/drive/carSpec';
 import type { ProfileRow, CountryRow, PublicProfileRow } from '@/types/database';
 import type { GarageItem } from '@/domain/garage';
 import type { Badge } from '@/domain/gamification/types';
@@ -739,6 +740,15 @@ export const FIXTURE_WORLD_VISITORS: RecentVisitor[] = [
   { visitorId: VISITOR_A, handle: 'diecast_dxb', displayName: 'Rafiq', visitedOn: '2026-11-02' },
   { visitorId: VISITOR_B, handle: 'blr_castings', displayName: 'Meera', visitedOn: '2026-11-01' },
 ];
+
+/** W16-08: the other collector the drive harness simulates on the streets (`?ghost=1`) — Rafiq
+ *  in his Supra, driving the story's places in a loop so he passes the viewer's garage. */
+export const FIXTURE_GHOST_COLLECTOR = {
+  handle: 'diecast_dxb',
+  name: 'Rafiq',
+  car: 'Toyota Supra',
+  ...carSpecFor('Tomica', 'Toyota Supra'),
+} as const;
 
 export const FIXTURE_WORLD_OPEN: WorldOpenGarageRow[] = [
   {

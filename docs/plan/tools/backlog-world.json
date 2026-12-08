@@ -1291,10 +1291,10 @@
       "name": "W16 Heads-up navigation — the way, the detours, the names on the street",
       "goal": "Every programmed drive shows the way like a car's sat-nav: a route line on the road and the minimap, a turn banner with distances and real street names, Google-Maps-style re-routing when the driver takes a detour (and how far off the way the car is until it re-plans), the identifiable buildings and landmarks along the way with the side they pass on, floating labels as you pass them, and a nearby list with distance and bearing (\"Varun's garage · 320 m · on your left\"). Owner's call of 2026-12-06.",
       "demo": "Open /world/drive: the banner reads \"60 m · Turn right onto Hayes Road · 2.9 km · Rafiq's Showroom\" with the blue line ahead on the road and on the minimap; press Go and watch the labels (\"Vista Tribute\", \"Devatha Plaza\") float over the buildings and \"Passing Vista Tribute\" appear; take over with the arrow keys and drive straight past the turn — \"Off route · 35 m from the way · Finding a new way…\", then a fresh route from where you are; the Along the way and Nearby lists under the canvas update as you drive.",
-      "ships": "`city/nav.ts` (pure: annotated routes with legs / turns / waypoints, progress with a monotonic window, re-plan, notables index, bearings, distance copy) + Vitest, `routeMesh` (3D ribbon with flowing chevrons), route on the minimap, the turn banner / End / passing pill / floating labels / Along the way / Nearby in DriveMap, `TurnIcon`, `NAV_COPY`; the pipeline fix that keeps junction nodes (the road graph was islands) + T-junction linking in `buildWorld`; D-120. Dark behind `world_story`. W16-05: the player's car as a styled diecast model (D-121).",
-      "risks": "Labels are DOM spans moved every frame (7 at most) — cheap, but check on a real phone with the rest of W15; the notable filter (landmark flag, civic kinds, big named buildings) is a heuristic over OSM names and will need a per-district curation list once more districts land.",
+      "ships": "`city/nav.ts` (pure: annotated routes with legs / turns / waypoints, progress with a monotonic window, re-plan, notables index, bearings, distance copy) + Vitest, `routeMesh` (3D ribbon with flowing chevrons), route on the minimap, the turn banner / End / passing pill / floating labels / Along the way / Nearby in DriveMap, `TurnIcon`, `NAV_COPY`; the pipeline fix that keeps junction nodes (the road graph was islands) + T-junction linking in `buildWorld`; D-120. Dark behind `world_story`. W16-05: the player's car as a styled diecast model (D-121). W16-07: the diecast model v2 (cross-section loft, signature shapes, traffic as cached diecasts). W16-08: other collectors live on the map behind `world_presence` (Realtime Presence channel, labels, list, callout; harness ghost). D-122.",
+      "risks": "Labels are DOM spans moved every frame (7 at most) — cheap, but check on a real phone with the rest of W15; the notable filter (landmark flag, civic kinds, big named buildings) is a heuristic over OSM names and will need a per-district curation list once more districts land. W16-08: the presence channel is open to any authenticated client until it is made private (RLS on realtime.messages) and the n² presence-diff fan-out needs quota maths before a cohort flip; the ghost only proves the screen, not the channel — a two-account check on staging is the owner's.",
       "migrations": "—",
-      "flags": "— (rides world_story)",
+      "flags": "world_presence (OFF) for W16-08; the rest rides world_story",
       "tasks": [
         {
           "id": "MV-W16-01",
@@ -1349,6 +1349,33 @@
           "desc": "Spoken turn prompts (Web Speech, behind a toggle), \"keep in the left lane\" from one-way / lane tags, a curated notable list per district (the OSM-name heuristic over-labels office blocks); after the real-device check.",
           "est": 3,
           "deps": "MV-W16-05"
+        },
+        {
+          "id": "MV-W16-07",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "Diecast model v2 + traffic fleet",
+          "desc": "`gl/carShapes.ts` (six generic bodies, twelve signature models, bus + auto) and the loft builder in `gl/carModel.ts` (rings with smooth normals, arches + wells, greenhouse with pillars, shaped lamps, jewellery, 16-segment wheels), `carSpec.ts` signature detection, `DiecastCache` + `MeshBuffer.appendRotated` for the traffic within 100 m (box LOD beyond), `?cam=close|front` showcase cameras; Vitest per shape + cache; D-122.",
+          "est": 3,
+          "deps": "MV-W16-05"
+        },
+        {
+          "id": "MV-W16-08",
+          "feature": "F-29",
+          "type": "frontend",
+          "title": "Collectors on the road (presence)",
+          "desc": "`drive/presence.ts` (Realtime Presence channel per district, zod payload, 1 s send throttle + heartbeat; Vitest), DriveMap: others as diecasts + name labels, dead reckoning, \"Collectors on the road\" list, callout within 28 m, `world.drive_collector_passed`; `city/ghost.ts` harness collector (`?ghost=1`) + real-district Vitest + Playwright; behind `world_presence`; D-122.",
+          "est": 3,
+          "deps": "MV-W16-07"
+        },
+        {
+          "id": "MV-W16-09",
+          "feature": "F-29",
+          "type": "decision",
+          "title": "OWNER: per-model 3D assets?",
+          "desc": "\"80 % of the real model\" is beyond procedural geometry: decide whether to source / commission per-model low-poly assets (OBJ or glTF under public/world/cars/, a ~150-line loader, no library), with trademark + licence review for real-brand designs and the D-101 budget (models fetched on demand, never bundled). Until then the signature shapes stand.",
+          "est": 1,
+          "deps": "MV-W16-07"
         }
       ]
     }
