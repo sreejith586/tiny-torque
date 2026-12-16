@@ -177,7 +177,10 @@ export default function GarageGallery({
                 type="button"
                 role="option"
                 aria-selected={i === index}
-                aria-label={`${it.brand} ${it.model ?? ''}`.trim()}
+                // the visible "AI" badge must be part of the name (axe label-content-name-mismatch)
+                aria-label={
+                  `${it.brand} ${it.model ?? ''}`.trim() + (it.render ? ' — AI enhanced' : '')
+                }
                 className={`${styles.thumb} ${i === index ? styles.thumbActive : ''}`}
                 onClick={() => select(i)}
               >
