@@ -1,15 +1,17 @@
-// Diecast Crew — ai-enhance Edge Function (F-03b, MV-S11-06, D-124): the AI gallery shot.
+// Diecast Crew — ai-enhance Edge Function (F-03b, MV-S11-06, D-116): the AI gallery shot.
 //
 // Deploy:  supabase functions deploy ai-enhance
 // Secrets (set once):
-//   supabase secrets set GEMINI_API_KEY=AIza...            # Google AI Studio key
-//   supabase secrets set GEMINI_IMAGE_MODEL=gemini-2.5-flash-image   # optional; the Pro switch
+//   supabase secrets set GEMINI_API_KEY=AIza...            # Google AI Studio key (default provider)
+//   supabase secrets set GEMINI_IMAGE_MODEL=gemini-3.1-flash-image-preview   # optional model switch
+//   supabase secrets set IMAGE_PROVIDER=fal FAL_KEY=...    # optional: fal.ai FLUX.1 Kontext instead
+//   supabase secrets set FAL_MODEL=fal-ai/flux-pro/kontext/max                # optional fal model
 //   SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected by the platform.
 //
 // Flow: verify the caller's JWT -> `ai_enhance` kill switch -> the item must be the caller's and
-// the photo one of its own `item` media rows -> cost guard (3 renders per car per day, 60 per
-// collector) -> download the photo from the private bucket -> ask Gemini's image model for a
-// studio shot of that exact car (image-only answer, one retry on 5xx / empty answer) -> store the
+// the photo one of its own `item` media rows -> cost guard (3 finished renders per car per day,
+// 60 attempts per collector) -> download the photo from the private bucket -> ask the image
+// provider for a studio shot of that exact car (one retry on 5xx / empty answer) -> store the
 // picture as `<uid>/<item>/renders/<media>.<ext>` in `item-media` with a media row of kind
 // `item_render` -> meter the job into ai_render_jobs (its trigger logs render.completed /
 // render.failed) -> return the media id. Nothing here touches the collector's own photos.
@@ -19,17 +21,23 @@ import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supa
 import { z } from 'https://esm.sh/zod@3.23.8';
 import {
   DEFAULT_MODEL,
+  FAL_DEFAULT_MODEL,
   PROMPT_VERSION,
+  buildFalRequestBody,
   buildRenderPrompt,
   buildRequestBody,
+  estimateFalCostUsd,
   estimateRenderCostUsd,
   extensionFor,
+  falNoImageReason,
   imageDimensions,
   isFlagEnabled,
   noImageReason,
+  parseFalImage,
   parseImagePart,
   readUsage,
   renderCapReached,
+  resolveProvider,
 } from './lib.ts';
 
 const CORS_HEADERS = {
@@ -51,6 +59,11 @@ const BodySchema = z.object({
   media_id: z.string().uuid().optional(),
 });
 
+interface Picture {
+  bytes: Uint8Array;
+  mimeType: string;
+}
+
 serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -58,11 +71,18 @@ serve(async (req: Request) => {
   const SUPABASE_URL = Deno.env.get('SUPABASE_URL');
   const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY');
   const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const PROVIDER = resolveProvider(Deno.env.get('IMAGE_PROVIDER'));
   const GEMINI_KEY = Deno.env.get('GEMINI_API_KEY');
-  const MODEL = Deno.env.get('GEMINI_IMAGE_MODEL') || DEFAULT_MODEL;
+  const FAL_KEY = Deno.env.get('FAL_KEY');
+  const MODEL =
+    PROVIDER === 'fal'
+      ? Deno.env.get('FAL_MODEL') || FAL_DEFAULT_MODEL
+      : Deno.env.get('GEMINI_IMAGE_MODEL') || DEFAULT_MODEL;
   if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY)
     return json({ error: 'Server is misconfigured (missing Supabase env).' }, 500);
-  if (!GEMINI_KEY) return json({ error: 'Server is missing GEMINI_API_KEY.' }, 500);
+  if (PROVIDER === 'gemini' && !GEMINI_KEY)
+    return json({ error: 'Server is missing GEMINI_API_KEY.' }, 500);
+  if (PROVIDER === 'fal' && !FAL_KEY) return json({ error: 'Server is missing FAL_KEY.' }, 500);
 
   // ---------- 1. auth ----------
   const authHeader = req.headers.get('Authorization') ?? '';
@@ -175,7 +195,7 @@ serve(async (req: Request) => {
       type: 'render.requested',
       entity: 'item',
       entity_id: item.id,
-      payload: { media_id: source.id, model: MODEL },
+      payload: { media_id: source.id, provider: PROVIDER, model: MODEL },
     })
     .then(
       () => undefined,
@@ -185,43 +205,78 @@ serve(async (req: Request) => {
   // ---------- 7. the gallery shot (one retry on a 5xx / empty answer) ----------
   const prompt = buildRenderPrompt(item);
   const started = Date.now();
-  let image: { mimeType: string; base64: string } | null = null;
+  let picture: Picture | null = null;
   let usage = { input_tokens: 0, output_tokens: 0 };
   let lastError = '';
-  for (let attempt = 0; attempt < 2 && image === null; attempt++) {
+  for (let attempt = 0; attempt < 2 && picture === null; attempt++) {
     try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-        {
+      if (PROVIDER === 'fal') {
+        const res = await fetch(`https://fal.run/${MODEL}`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
-          body: JSON.stringify(buildRequestBody(prompt, mediaType, base64)),
+          headers: { 'content-type': 'application/json', Authorization: `Key ${FAL_KEY}` },
+          body: JSON.stringify(buildFalRequestBody(prompt, `data:${mediaType};base64,${base64}`)),
+        });
+        if (!res.ok) {
+          lastError = `image request failed (${res.status}): ${(await res.text()).slice(0, 300)}`;
+          if (res.status < 500 && res.status !== 429) break;
+          continue;
         }
-      );
-      if (!res.ok) {
-        lastError = `image request failed (${res.status}): ${(await res.text()).slice(0, 300)}`;
-        if (res.status < 500 && res.status !== 429) break; // a 4xx will not get better on retry
-        continue;
-      }
-      const data = await res.json();
-      usage = readUsage(data);
-      image = parseImagePart(data);
-      if (image === null) {
-        lastError = noImageReason(data);
-        if (lastError.startsWith('blocked')) break;
+        const data = await res.json();
+        const img = parseFalImage(data);
+        if (!img) {
+          lastError = falNoImageReason(data);
+          break;
+        }
+        const dl = await fetch(img.url);
+        if (!dl.ok) {
+          lastError = `fal image download failed (${dl.status})`;
+          continue;
+        }
+        picture = {
+          bytes: new Uint8Array(await dl.arrayBuffer()),
+          mimeType: dl.headers.get('content-type')?.split(';')[0] || img.contentType,
+        };
+      } else {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY! },
+            body: JSON.stringify(buildRequestBody(prompt, mediaType, base64)),
+          }
+        );
+        if (!res.ok) {
+          lastError = `image request failed (${res.status}): ${(await res.text()).slice(0, 300)}`;
+          if (res.status < 500 && res.status !== 429) break; // a 4xx will not get better on retry
+          continue;
+        }
+        const data = await res.json();
+        usage = readUsage(data);
+        const image = parseImagePart(data);
+        if (image === null) {
+          lastError = noImageReason(data);
+          if (lastError.startsWith('blocked')) break;
+          continue;
+        }
+        picture = { bytes: decodeBase64(image.base64), mimeType: image.mimeType };
       }
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
     }
   }
   const latency_ms = Date.now() - started;
-  const cost_usd = estimateRenderCostUsd(usage.input_tokens, usage.output_tokens, MODEL);
+  const cost_usd =
+    PROVIDER === 'fal'
+      ? picture
+        ? estimateFalCostUsd(MODEL)
+        : 0
+      : estimateRenderCostUsd(usage.input_tokens, usage.output_tokens, MODEL);
 
   const meter = {
     user_id: user.id,
     item_id: item.id,
     source_media_id: source.id,
-    provider: 'gemini',
+    provider: PROVIDER,
     model: MODEL,
     prompt_version: PROMPT_VERSION,
     input_tokens: usage.input_tokens,
@@ -230,7 +285,7 @@ serve(async (req: Request) => {
     latency_ms,
   };
 
-  if (image === null) {
+  if (picture === null) {
     await admin
       .from('ai_render_jobs')
       .insert({ ...meter, status: 'failed', error: lastError.slice(0, 500) });
@@ -238,13 +293,13 @@ serve(async (req: Request) => {
   }
 
   // ---------- 8. store it: object + media row ----------
-  const bytes = decodeBase64(image.base64);
-  const ext = extensionFor(image.mimeType);
+  const { bytes, mimeType } = picture;
+  const ext = extensionFor(mimeType);
   const mediaId = crypto.randomUUID();
   const path = `${user.id}/${item.id}/renders/${mediaId}.${ext}`;
   const { error: upErr } = await admin.storage
     .from(BUCKET)
-    .upload(path, bytes, { contentType: image.mimeType, upsert: false });
+    .upload(path, bytes, { contentType: mimeType, upsert: false });
   if (upErr) {
     await admin.from('ai_render_jobs').insert({
       ...meter,
