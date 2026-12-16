@@ -19,6 +19,12 @@ import {
   renderCapReached,
   RENDER_CAP_PER_ITEM_PER_DAY,
   RENDER_CAP_PER_USER_PER_DAY,
+  resolveProvider,
+  buildFalRequestBody,
+  parseFalImage,
+  falNoImageReason,
+  estimateFalCostUsd,
+  providerPlan,
 } from './lib.ts';
 
 Deno.test('describeSubject: names the car from whatever fields exist', () => {
@@ -175,3 +181,68 @@ Deno.test('isFlagEnabled: enabled is the kill switch, audience narrows', () => {
     true
   );
 });
+
+Deno.test('resolveProvider: fal only when asked for, gemini otherwise', () => {
+  assertEquals(resolveProvider('fal'), 'fal');
+  assertEquals(resolveProvider(' FAL '), 'fal');
+  assertEquals(resolveProvider('gemini'), 'gemini');
+  assertEquals(resolveProvider(undefined), 'gemini');
+  assertEquals(resolveProvider(''), 'gemini');
+});
+
+Deno.test('buildFalRequestBody: prompt + data-URI reference, one 4:3 jpeg', () => {
+  const body = buildFalRequestBody('do it', 'data:image/jpeg;base64,AAAA');
+  assertEquals(body.prompt, 'do it');
+  assertEquals(body.image_url, 'data:image/jpeg;base64,AAAA');
+  assertEquals(body.aspect_ratio, '4:3');
+  assertEquals(body.num_images, 1);
+  assertEquals(body.output_format, 'jpeg');
+});
+
+Deno.test('parseFalImage: first image with its size and type, null without', () => {
+  assertEquals(
+    parseFalImage({
+      images: [{ url: 'https://x/y.jpg', width: 1184, height: 880, content_type: 'image/jpeg' }],
+    }),
+    { url: 'https://x/y.jpg', width: 1184, height: 880, contentType: 'image/jpeg' }
+  );
+  assertEquals(parseFalImage({ images: [{ url: 'https://x/y' }] })?.contentType, 'image/jpeg');
+  assertEquals(parseFalImage({ images: [] }), null);
+  assertEquals(parseFalImage({ detail: 'nope' }), null);
+  assertEquals(parseFalImage(null), null);
+});
+
+Deno.test('falNoImageReason: detail, safety flag, generic', () => {
+  assertEquals(falNoImageReason({ detail: 'Unprocessable image' }), 'fal: Unprocessable image');
+  assertEquals(
+    falNoImageReason({ images: [], has_nsfw_concepts: [true] }),
+    'fal: flagged by the safety checker'
+  );
+  assertEquals(falNoImageReason({}), 'fal: no image in the answer');
+});
+
+Deno.test('estimateFalCostUsd: flat per image, pro rate for unknown ids', () => {
+  assertEquals(estimateFalCostUsd('fal-ai/flux-pro/kontext'), 0.04);
+  assertEquals(estimateFalCostUsd('fal-ai/flux-pro/kontext/max'), 0.08);
+  assertEquals(estimateFalCostUsd('fal-ai/something-new'), 0.04);
+});
+
+Deno.test('estimateRenderCostUsd: Nano Banana 2 meters at its own rate', () => {
+  assertEquals(estimateRenderCostUsd(459, 1466, 'gemini-3.1-flash-image-preview'), 0.08819);
+});
+
+Deno.test(
+  'providerPlan: Gemini first with fal as the backup; repeats go cheap first; pins win',
+  () => {
+    const both = { hasGemini: true, hasFal: true };
+    assertEquals(providerPlan({ ...both, priorRendersToday: 0 }), ['gemini', 'fal']);
+    assertEquals(providerPlan({ ...both, priorRendersToday: 1 }), ['fal', 'gemini']);
+    assertEquals(providerPlan({ ...both, priorRendersToday: 0, override: 'fal' }), ['fal']);
+    assertEquals(providerPlan({ ...both, priorRendersToday: 2, override: 'gemini' }), ['gemini']);
+    assertEquals(providerPlan({ hasGemini: true, hasFal: false, priorRendersToday: 3 }), [
+      'gemini',
+    ]);
+    assertEquals(providerPlan({ hasGemini: false, hasFal: true, priorRendersToday: 0 }), ['fal']);
+    assertEquals(providerPlan({ hasGemini: false, hasFal: false, priorRendersToday: 0 }), []);
+  }
+);

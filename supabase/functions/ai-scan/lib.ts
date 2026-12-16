@@ -105,6 +105,33 @@ export function parseToolUse(data: unknown): ScanCandidate[] | null {
   return cars.map(normalizeCandidate);
 }
 
+/**
+ * One line saying why an answer carried no record_cars call — the stop reason and the start of
+ * any prose — so a refusal or a truncated answer is diagnosable from the job row alone
+ * (2026-12-16: five staging scans failed with nothing more than "did not call record_cars").
+ */
+export function describeNoToolAnswer(data: unknown): string {
+  const d = data as { stop_reason?: unknown; content?: unknown; type?: unknown; error?: unknown };
+  if (d?.type === 'error') {
+    const e = d.error as { type?: unknown; message?: unknown } | undefined;
+    return `api error: ${String(e?.type ?? '')} ${String(e?.message ?? '').slice(0, 160)}`.trim();
+  }
+  const parts: string[] = [];
+  if (typeof d?.stop_reason === 'string') parts.push(`stop_reason=${d.stop_reason}`);
+  const content = Array.isArray(d?.content) ? d.content : [];
+  const kinds = content.map((b) => String((b as { type?: unknown })?.type ?? '?'));
+  if (kinds.length) parts.push(`blocks=${kinds.join(',')}`);
+  const text = content.find((b) => (b as { type?: unknown })?.type === 'text') as
+    { text?: unknown } | undefined;
+  if (typeof text?.text === 'string' && text.text.trim())
+    parts.push(`text="${text.text.trim().replace(/\s+/g, ' ').slice(0, 160)}"`);
+  return `model did not call record_cars (${parts.join('; ') || 'empty answer'})`;
+}
+
+/** Appended to the request on the retry when the first answer had no tool call. */
+export const RETRY_NUDGE =
+  ' You answered without the tool last time. You must call record_cars now, even if you are unsure: record your best guess per car with a low confidence, or an empty list if there is truly no diecast car in the photo.';
+
 // ---------- cost metering ----------
 // Per-MTok USD pricing. claude-sonnet-5 is the scan model; keep a fallback so an unknown id still
 // meters at a sane rate rather than 0 (which would hide spend).

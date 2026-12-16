@@ -76,7 +76,14 @@ export default async function AdminScanJobsPage() {
                 {renders.map((j) => (
                   <tr key={j.id}>
                     <td>{new Date(j.created_at).toLocaleDateString()}</td>
-                    <td title={j.error ?? undefined}>{j.status}</td>
+                    <td>
+                      {j.status}
+                      {j.error && (
+                        <span className="muted" style={{ display: 'block', fontSize: 11 }}>
+                          {j.error.slice(0, 120)}
+                        </span>
+                      )}
+                    </td>
                     <td>{j.model ?? '—'}</td>
                     <td style={{ textAlign: 'right' }}>
                       {j.latency_ms != null ? (j.latency_ms / 1000).toFixed(1) : '—'}

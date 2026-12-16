@@ -8,6 +8,8 @@ import {
   scoreBand,
   bestMatch,
   isFlagEnabled,
+  describeNoToolAnswer,
+  RETRY_NUDGE,
   SCAN_TOOL,
 } from './lib.ts';
 
@@ -137,4 +139,24 @@ Deno.test('isFlagEnabled: audience narrows an enabled flag', () => {
   const pct = { enabled: true, audience: { percent: 100 } };
   assertEquals(isFlagEnabled(pct, { userId: 'anyone' }), true);
   assertEquals(isFlagEnabled(pct, {}), false);
+});
+
+Deno.test('describeNoToolAnswer: names the stop reason, block kinds and prose', () => {
+  const line = describeNoToolAnswer({
+    stop_reason: 'refusal',
+    content: [{ type: 'text', text: "I can't identify  products in this image." }],
+  });
+  assertEquals(
+    line,
+    'model did not call record_cars (stop_reason=refusal; blocks=text; text="I can\'t identify products in this image.")'
+  );
+  assertEquals(describeNoToolAnswer({}), 'model did not call record_cars (empty answer)');
+  assertEquals(
+    describeNoToolAnswer({
+      type: 'error',
+      error: { type: 'overloaded_error', message: 'Overloaded' },
+    }),
+    'api error: overloaded_error Overloaded'
+  );
+  assert(RETRY_NUDGE.includes('record_cars'));
 });

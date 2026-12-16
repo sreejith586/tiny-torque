@@ -4,9 +4,11 @@
 /** Bumped whenever the prompt changes, so a job row says which wording made its picture. */
 export const PROMPT_VERSION = 'v1';
 
-/** Gemini's image model. Flash Image first (Sreejith, 2026-12-16: "let's try Gemini Flash Image,
- *  will see the quality"); the Pro image model is a secret away (`GEMINI_IMAGE_MODEL`). */
-export const DEFAULT_MODEL = 'gemini-2.5-flash-image';
+/** Gemini's image model. Nano Banana 2 (D-117, 2026-12-16): on the same Majorette card it matched
+ *  Pro's composition — pack behind, loose car in front, legible card text — in 7.7 s for ≈ $0.09,
+ *  against Pro's $0.16 (same picture), Flash's $0.04 (left the car sealed; retires Oct 2026) and
+ *  fal Kontext's $0.04 (garbled lettering). `GEMINI_IMAGE_MODEL` still overrides it. */
+export const DEFAULT_MODEL = 'gemini-3.1-flash-image-preview';
 
 export interface RenderSubject {
   brand: string;
@@ -126,6 +128,8 @@ export function readUsage(data: unknown): Usage {
 // 1K/2K image ≈ 1120 tokens ≈ $0.134). Unknown ids meter at the Flash rate, never at 0.
 const PRICING: Record<string, { in: number; out: number }> = {
   'gemini-2.5-flash-image': { in: 0.3, out: 30 },
+  // Nano Banana 2 — measured on staging 2026-12-16: 1,466 output tokens ≈ $0.09 a render
+  'gemini-3.1-flash-image-preview': { in: 0.5, out: 60 },
   'gemini-3-pro-image-preview': { in: 2, out: 120 },
 };
 const FALLBACK_PRICE = { in: 0.3, out: 30 };
@@ -143,8 +147,9 @@ export function estimateRenderCostUsd(
 }
 
 // ---------- cost guard ----------
-/** How many renders one car may get in a rolling day, and one collector across their garage.
- *  At ~$0.04 a render the worst day costs a collector's account under $3. */
+/** How many finished renders one car may get in a rolling day, and how many attempts one
+ *  collector may make across their garage. At ~$0.04 a render the worst day costs a collector's
+ *  account under $3. */
 export const RENDER_CAP_PER_ITEM_PER_DAY = 3;
 export const RENDER_CAP_PER_USER_PER_DAY = 60;
 
@@ -236,4 +241,97 @@ export function isFlagEnabled(
     if (!ctx.userId || stableBucket(ctx.userId) >= a.percent) return false;
   }
   return true;
+}
+
+// ---------- providers ----------
+// Gemini is the default; fal.ai (FLUX.1 Kontext [pro]) is the comparison Sreejith asked for on
+// 2026-12-16 ("Let's try fal.ai?"). The `IMAGE_PROVIDER` secret picks one; everything after the
+// picture comes back (storage, media row, metering, events) is shared.
+export type ImageProvider = 'gemini' | 'fal';
+
+export function resolveProvider(value: string | undefined | null): ImageProvider {
+  return (value ?? '').trim().toLowerCase() === 'fal' ? 'fal' : 'gemini';
+}
+
+/** fal's image-editing Kontext endpoint; `FAL_MODEL` may point at `fal-ai/flux-pro/kontext/max`. */
+export const FAL_DEFAULT_MODEL = 'fal-ai/flux-pro/kontext';
+
+/** The synchronous fal.run request body: the photo as a data URI reference, one 4:3 JPEG back. */
+export function buildFalRequestBody(prompt: string, imageDataUri: string) {
+  return {
+    prompt,
+    image_url: imageDataUri,
+    aspect_ratio: '4:3',
+    guidance_scale: 3.5,
+    num_images: 1,
+    output_format: 'jpeg',
+    safety_tolerance: '2',
+  };
+}
+
+export interface FalImage {
+  url: string;
+  width: number | null;
+  height: number | null;
+  contentType: string;
+}
+
+/** The first image of a fal answer (`{ images: [{ url, width, height, content_type }] }`), or null. */
+export function parseFalImage(data: unknown): FalImage | null {
+  const images = (data as { images?: unknown[] })?.images;
+  if (!Array.isArray(images) || images.length === 0) return null;
+  const first = images[0] as {
+    url?: unknown;
+    width?: unknown;
+    height?: unknown;
+    content_type?: unknown;
+  };
+  if (typeof first?.url !== 'string' || !first.url) return null;
+  return {
+    url: first.url,
+    width: typeof first.width === 'number' ? first.width : null,
+    height: typeof first.height === 'number' ? first.height : null,
+    contentType:
+      typeof first.content_type === 'string' && first.content_type
+        ? first.content_type
+        : 'image/jpeg',
+  };
+}
+
+/** Why a fal answer carried no image: its `detail` (validation / safety), else a generic note. */
+export function falNoImageReason(data: unknown): string {
+  const detail = (data as { detail?: unknown })?.detail;
+  if (typeof detail === 'string' && detail) return `fal: ${detail.slice(0, 200)}`;
+  if (Array.isArray(detail) && detail.length) return `fal: ${JSON.stringify(detail).slice(0, 200)}`;
+  const nsfw = (data as { has_nsfw_concepts?: unknown })?.has_nsfw_concepts;
+  if (Array.isArray(nsfw) && nsfw.some(Boolean)) return 'fal: flagged by the safety checker';
+  return 'fal: no image in the answer';
+}
+
+// Flat per-image USD on fal (no token metering); unknown ids meter at the Kontext [pro] rate.
+const FAL_PRICING: Record<string, number> = {
+  'fal-ai/flux-pro/kontext': 0.04,
+  'fal-ai/flux-pro/kontext/max': 0.08,
+};
+
+export function estimateFalCostUsd(model: string): number {
+  return FAL_PRICING[model] ?? 0.04;
+}
+
+/**
+ * Which providers to try, in order (D-117, Sreejith 2026-12-16: "keep fal as a backup — if Nano
+ * Banana fails or if someone tries multiple times"). `IMAGE_PROVIDER` pins one for comparisons;
+ * otherwise a car's first render of the day goes to Gemini and falls back to fal, and a repeat on
+ * the same car goes to the cheap fal first and falls back to Gemini. Only providers with a key.
+ */
+export function providerPlan(opts: {
+  override?: string | null;
+  hasGemini: boolean;
+  hasFal: boolean;
+  priorRendersToday: number;
+}): ImageProvider[] {
+  const pinned = (opts.override ?? '').trim().toLowerCase();
+  if (pinned === 'fal' || pinned === 'gemini') return [pinned];
+  const order: ImageProvider[] = opts.priorRendersToday > 0 ? ['fal', 'gemini'] : ['gemini', 'fal'];
+  return order.filter((p) => (p === 'gemini' ? opts.hasGemini : opts.hasFal));
 }

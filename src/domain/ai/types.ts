@@ -61,3 +61,15 @@ export class RenderLimitError extends Error {
     this.name = 'RenderLimitError';
   }
 }
+
+/** A provider-side failure (the model refused, a quota or balance ran out…) with the function's
+ *  one-line reason, shown outside production so the owner sees why without opening the job row. */
+export class AiProviderError extends Error {
+  readonly code = 'provider_failed';
+  readonly detail: string;
+  constructor(message: string, detail: string) {
+    super(message);
+    this.name = 'AiProviderError';
+    this.detail = detail;
+  }
+}
