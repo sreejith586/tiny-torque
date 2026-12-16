@@ -70,7 +70,8 @@ export default function GarageGallery({
         <Link
           href={`/garage/${item.id}`}
           className={styles.hero}
-          aria-label={`Open ${item.brand} ${item.model ?? ''}`}
+          // named by its content (the photo's alt + the pill): an aria-label that omits the visible
+          // "AI enhanced" text fails axe's label-content-name-mismatch (staging smoke, 2026-12-16)
         >
           <MediaImage
             src={showing?.url}
