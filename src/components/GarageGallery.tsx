@@ -177,13 +177,13 @@ export default function GarageGallery({
                 type="button"
                 role="option"
                 aria-selected={i === index}
-                // the visible "AI" badge must be part of the name (axe label-content-name-mismatch)
-                aria-label={
-                  `${it.brand} ${it.model ?? ''}`.trim() + (it.render ? ' — AI enhanced' : '')
-                }
                 className={`${styles.thumb} ${i === index ? styles.thumbActive : ''}`}
                 onClick={() => select(i)}
               >
+                {/* named by content: a visually-hidden car name + whatever is visible (the
+                    No-Photo placeholder text, the "AI" badge) — an aria-label that omits visible
+                    text fails axe's label-content-name-mismatch */}
+                <span className="sr-only">{`${it.brand} ${it.model ?? ''}`.trim()}</span>
                 <MediaImage src={thumb?.url} mediaId={thumb?.id} alt="" width={240} />
                 {it.render && <span className={styles.thumbAi}>AI</span>}
               </button>
