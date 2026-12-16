@@ -18,6 +18,55 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"ai_render_jobs": {
+                  Row: {
+                    "cost_usd": number | null,"created_at": string,"error": string | null,"id": string,"input_tokens": number | null,"item_id": string,"latency_ms": number | null,"model": string | null,"output_media_id": string | null,"output_tokens": number | null,"prompt_version": string | null,"provider": string,"source_media_id": string | null,"status": Database["public"]['Enums']["scan_status"],"user_id": string
+                  }
+                  Insert: {
+                    "cost_usd"?: number | null,"created_at"?: string,"error"?: string | null,"id"?: string,"input_tokens"?: number | null,"item_id": string,"latency_ms"?: number | null,"model"?: string | null,"output_media_id"?: string | null,"output_tokens"?: number | null,"prompt_version"?: string | null,"provider"?: string,"source_media_id"?: string | null,"status"?: Database["public"]['Enums']["scan_status"],"user_id": string
+                  }
+                  Update: {
+                    "cost_usd"?: number | null,"created_at"?: string,"error"?: string | null,"id"?: string,"input_tokens"?: number | null,"item_id"?: string,"latency_ms"?: number | null,"model"?: string | null,"output_media_id"?: string | null,"output_tokens"?: number | null,"prompt_version"?: string | null,"provider"?: string,"source_media_id"?: string | null,"status"?: Database["public"]['Enums']["scan_status"],"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_render_jobs_item_id_fkey"
+      columns: ["item_id"]
+isOneToOne: false
+      referencedRelation: "collection_items"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_render_jobs_item_id_fkey"
+      columns: ["item_id"]
+isOneToOne: false
+      referencedRelation: "collection_items_v1"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_render_jobs_output_media_id_fkey"
+      columns: ["output_media_id"]
+isOneToOne: false
+      referencedRelation: "media"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_render_jobs_source_media_id_fkey"
+      columns: ["source_media_id"]
+isOneToOne: false
+      referencedRelation: "media"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_render_jobs_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_render_jobs_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "public_profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"ai_scan_jobs": {
                   Row: {
                     "accepted_count": number,"candidates": NonNullable<Json>,"cost_usd": number | null,"created_at": string,"error": string | null,"id": string,"input_tokens": number | null,"kind": Database["public"]['Enums']["scan_kind"],"latency_ms": number | null,"media_id": string | null,"model": string | null,"output_tokens": number | null,"status": Database["public"]['Enums']["scan_status"],"user_id": string
@@ -3175,7 +3224,7 @@ isOneToOne: true
                            }
           }
           Enums: {
-            "account_type": "individual"|"shop","catalog_status": "proposed"|"verified","club_join_mode": "open"|"apply"|"invite","club_member_role": "owner"|"admin"|"member","club_member_status": "active"|"pending"|"banned","entitlement_grant_kind": "listing_slot"|"scan_pack"|"pro_30d"|"world_level"|"world_item"|"meetup_host","feedback_kind": "bug"|"idea"|"other","item_condition": "mint"|"near-mint"|"good"|"played"|"damaged","item_packaging": "carded"|"blister"|"loose"|"boxed","item_rarity": "common"|"uncommon"|"rare"|"super-rare"|"treasure-hunt"|"chase","listing_status": "active"|"sold"|"removed"|"reserved"|"expired","listing_type": "sale"|"trade"|"both","media_kind": "item"|"avatar"|"banner"|"listing"|"chat"|"meetup_photo","media_status": "uploading"|"ready"|"flagged"|"removed","meetup_kind": "virtual"|"in_person","meetup_rsvp_status": "going"|"waitlist"|"declined"|"checked_in","meetup_status": "draft"|"scheduled"|"live"|"ended"|"cancelled","meetup_visibility": "public"|"followers"|"club"|"invite","model_status": "proposed"|"verified"|"merged","notification_type": "offer_received"|"offer_accepted"|"offer_declined"|"message"|"listing_sold"|"review_received"|"badge_unlocked"|"wishlist_match"|"system"|"world_visit"|"world_kudos"|"world_guestbook"|"world_invite"|"tokens_expiring"|"listing_expired"|"offer_expired"|"meetup_invite"|"meetup_reminder"|"meetup_live"|"meetup_cancelled"|"club_invite"|"club_approved"|"club_night_ready"|"hosting_suspended"|"feedback_received","offer_status": "pending"|"accepted"|"declined"|"withdrawn"|"expired"|"completed"|"cancelled","offer_type": "cash"|"buy_now"|"trade","plan_tier": "free"|"pro","quest_cadence": "daily"|"weekly"|"story","report_status": "open"|"reviewed"|"dismissed","scan_kind": "single"|"group"|"visual_search","scan_status": "queued"|"running"|"done"|"failed","token_ledger_reason": "purchase"|"spend_listing_slot"|"spend_scan_pack"|"spend_pro_30d"|"refund"|"admin_adjust"|"promo"|"earn_quest"|"earn_daily"|"earn_race_participation"|"earn_host"|"earn_attend"|"earn_achievement"|"earn_referral"|"earn_season"|"expire_earned"|"spend_garage_level"|"spend_world_item"|"spend_meetup_host"|"spend_race_entry"|"spend_spotlight"|"spend_rename","token_ledger_source": "purchased"|"earned"|"promo"|"adjust"|"mixed","token_purchase_provider": "stripe"|"razorpay","token_purchase_status": "created"|"paid"|"failed"|"refunded","user_role": "user"|"admin","world_acquired_via": "purchase"|"earn"|"promo","world_item_kind": "decor"|"theme"|"tune"|"trophy"|"consumable"|"signage","world_open_mode": "public"|"followers"|"invite"
+            "account_type": "individual"|"shop","catalog_status": "proposed"|"verified","club_join_mode": "open"|"apply"|"invite","club_member_role": "owner"|"admin"|"member","club_member_status": "active"|"pending"|"banned","entitlement_grant_kind": "listing_slot"|"scan_pack"|"pro_30d"|"world_level"|"world_item"|"meetup_host","feedback_kind": "bug"|"idea"|"other","item_condition": "mint"|"near-mint"|"good"|"played"|"damaged","item_packaging": "carded"|"blister"|"loose"|"boxed","item_rarity": "common"|"uncommon"|"rare"|"super-rare"|"treasure-hunt"|"chase","listing_status": "active"|"sold"|"removed"|"reserved"|"expired","listing_type": "sale"|"trade"|"both","media_kind": "item"|"avatar"|"banner"|"listing"|"chat"|"meetup_photo"|"item_render","media_status": "uploading"|"ready"|"flagged"|"removed","meetup_kind": "virtual"|"in_person","meetup_rsvp_status": "going"|"waitlist"|"declined"|"checked_in","meetup_status": "draft"|"scheduled"|"live"|"ended"|"cancelled","meetup_visibility": "public"|"followers"|"club"|"invite","model_status": "proposed"|"verified"|"merged","notification_type": "offer_received"|"offer_accepted"|"offer_declined"|"message"|"listing_sold"|"review_received"|"badge_unlocked"|"wishlist_match"|"system"|"world_visit"|"world_kudos"|"world_guestbook"|"world_invite"|"tokens_expiring"|"listing_expired"|"offer_expired"|"meetup_invite"|"meetup_reminder"|"meetup_live"|"meetup_cancelled"|"club_invite"|"club_approved"|"club_night_ready"|"hosting_suspended"|"feedback_received","offer_status": "pending"|"accepted"|"declined"|"withdrawn"|"expired"|"completed"|"cancelled","offer_type": "cash"|"buy_now"|"trade","plan_tier": "free"|"pro","quest_cadence": "daily"|"weekly"|"story","report_status": "open"|"reviewed"|"dismissed","scan_kind": "single"|"group"|"visual_search","scan_status": "queued"|"running"|"done"|"failed","token_ledger_reason": "purchase"|"spend_listing_slot"|"spend_scan_pack"|"spend_pro_30d"|"refund"|"admin_adjust"|"promo"|"earn_quest"|"earn_daily"|"earn_race_participation"|"earn_host"|"earn_attend"|"earn_achievement"|"earn_referral"|"earn_season"|"expire_earned"|"spend_garage_level"|"spend_world_item"|"spend_meetup_host"|"spend_race_entry"|"spend_spotlight"|"spend_rename","token_ledger_source": "purchased"|"earned"|"promo"|"adjust"|"mixed","token_purchase_provider": "stripe"|"razorpay","token_purchase_status": "created"|"paid"|"failed"|"refunded","user_role": "user"|"admin","world_acquired_via": "purchase"|"earn"|"promo","world_item_kind": "decor"|"theme"|"tune"|"trophy"|"consumable"|"signage","world_open_mode": "public"|"followers"|"invite"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -3291,7 +3340,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "account_type": ["individual", "shop"],"catalog_status": ["proposed", "verified"],"club_join_mode": ["open", "apply", "invite"],"club_member_role": ["owner", "admin", "member"],"club_member_status": ["active", "pending", "banned"],"entitlement_grant_kind": ["listing_slot", "scan_pack", "pro_30d", "world_level", "world_item", "meetup_host"],"feedback_kind": ["bug", "idea", "other"],"item_condition": ["mint", "near-mint", "good", "played", "damaged"],"item_packaging": ["carded", "blister", "loose", "boxed"],"item_rarity": ["common", "uncommon", "rare", "super-rare", "treasure-hunt", "chase"],"listing_status": ["active", "sold", "removed", "reserved", "expired"],"listing_type": ["sale", "trade", "both"],"media_kind": ["item", "avatar", "banner", "listing", "chat", "meetup_photo"],"media_status": ["uploading", "ready", "flagged", "removed"],"meetup_kind": ["virtual", "in_person"],"meetup_rsvp_status": ["going", "waitlist", "declined", "checked_in"],"meetup_status": ["draft", "scheduled", "live", "ended", "cancelled"],"meetup_visibility": ["public", "followers", "club", "invite"],"model_status": ["proposed", "verified", "merged"],"notification_type": ["offer_received", "offer_accepted", "offer_declined", "message", "listing_sold", "review_received", "badge_unlocked", "wishlist_match", "system", "world_visit", "world_kudos", "world_guestbook", "world_invite", "tokens_expiring", "listing_expired", "offer_expired", "meetup_invite", "meetup_reminder", "meetup_live", "meetup_cancelled", "club_invite", "club_approved", "club_night_ready", "hosting_suspended", "feedback_received"],"offer_status": ["pending", "accepted", "declined", "withdrawn", "expired", "completed", "cancelled"],"offer_type": ["cash", "buy_now", "trade"],"plan_tier": ["free", "pro"],"quest_cadence": ["daily", "weekly", "story"],"report_status": ["open", "reviewed", "dismissed"],"scan_kind": ["single", "group", "visual_search"],"scan_status": ["queued", "running", "done", "failed"],"token_ledger_reason": ["purchase", "spend_listing_slot", "spend_scan_pack", "spend_pro_30d", "refund", "admin_adjust", "promo", "earn_quest", "earn_daily", "earn_race_participation", "earn_host", "earn_attend", "earn_achievement", "earn_referral", "earn_season", "expire_earned", "spend_garage_level", "spend_world_item", "spend_meetup_host", "spend_race_entry", "spend_spotlight", "spend_rename"],"token_ledger_source": ["purchased", "earned", "promo", "adjust", "mixed"],"token_purchase_provider": ["stripe", "razorpay"],"token_purchase_status": ["created", "paid", "failed", "refunded"],"user_role": ["user", "admin"],"world_acquired_via": ["purchase", "earn", "promo"],"world_item_kind": ["decor", "theme", "tune", "trophy", "consumable", "signage"],"world_open_mode": ["public", "followers", "invite"]
+            "account_type": ["individual", "shop"],"catalog_status": ["proposed", "verified"],"club_join_mode": ["open", "apply", "invite"],"club_member_role": ["owner", "admin", "member"],"club_member_status": ["active", "pending", "banned"],"entitlement_grant_kind": ["listing_slot", "scan_pack", "pro_30d", "world_level", "world_item", "meetup_host"],"feedback_kind": ["bug", "idea", "other"],"item_condition": ["mint", "near-mint", "good", "played", "damaged"],"item_packaging": ["carded", "blister", "loose", "boxed"],"item_rarity": ["common", "uncommon", "rare", "super-rare", "treasure-hunt", "chase"],"listing_status": ["active", "sold", "removed", "reserved", "expired"],"listing_type": ["sale", "trade", "both"],"media_kind": ["item", "avatar", "banner", "listing", "chat", "meetup_photo", "item_render"],"media_status": ["uploading", "ready", "flagged", "removed"],"meetup_kind": ["virtual", "in_person"],"meetup_rsvp_status": ["going", "waitlist", "declined", "checked_in"],"meetup_status": ["draft", "scheduled", "live", "ended", "cancelled"],"meetup_visibility": ["public", "followers", "club", "invite"],"model_status": ["proposed", "verified", "merged"],"notification_type": ["offer_received", "offer_accepted", "offer_declined", "message", "listing_sold", "review_received", "badge_unlocked", "wishlist_match", "system", "world_visit", "world_kudos", "world_guestbook", "world_invite", "tokens_expiring", "listing_expired", "offer_expired", "meetup_invite", "meetup_reminder", "meetup_live", "meetup_cancelled", "club_invite", "club_approved", "club_night_ready", "hosting_suspended", "feedback_received"],"offer_status": ["pending", "accepted", "declined", "withdrawn", "expired", "completed", "cancelled"],"offer_type": ["cash", "buy_now", "trade"],"plan_tier": ["free", "pro"],"quest_cadence": ["daily", "weekly", "story"],"report_status": ["open", "reviewed", "dismissed"],"scan_kind": ["single", "group", "visual_search"],"scan_status": ["queued", "running", "done", "failed"],"token_ledger_reason": ["purchase", "spend_listing_slot", "spend_scan_pack", "spend_pro_30d", "refund", "admin_adjust", "promo", "earn_quest", "earn_daily", "earn_race_participation", "earn_host", "earn_attend", "earn_achievement", "earn_referral", "earn_season", "expire_earned", "spend_garage_level", "spend_world_item", "spend_meetup_host", "spend_race_entry", "spend_spotlight", "spend_rename"],"token_ledger_source": ["purchased", "earned", "promo", "adjust", "mixed"],"token_purchase_provider": ["stripe", "razorpay"],"token_purchase_status": ["created", "paid", "failed", "refunded"],"user_role": ["user", "admin"],"world_acquired_via": ["purchase", "earn", "promo"],"world_item_kind": ["decor", "theme", "tune", "trophy", "consumable", "signage"],"world_open_mode": ["public", "followers", "invite"]
           }
         }
 } as const
