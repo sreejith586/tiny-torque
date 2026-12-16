@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ChapterView, StoryView } from '@/domain/quests';
 import { CHAPTER_COPY, DRIVE_COPY, chapterTitle, stepHint } from '@/components/world/story/copy';
 
-// /world "Your story" (MV-W13-04, F-29, D-117 proposed). Composed from the prototype's pieces
+// /world "Your story" (MV-W13-04, F-29, D-119 proposed). Composed from the prototype's pieces
 // only (D-027 rule 12 / D-086): `panel`, `level-pill`, `status-pill`, `muted`, `btn-primary`
 // and the F-13 `xp-bar-track` / `xp-bar-fill` progress bar (D-045 fill transition) — the same
 // row shape as the quests panel underneath it. Server-rendered; the page decides whether to show

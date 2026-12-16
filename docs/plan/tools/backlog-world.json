@@ -1094,7 +1094,7 @@
       "goal": "The World gets a story: chapters are ordered quest chains paid by the existing earn engine, and a 2.5D town map you drive your own car around, where every place is a screen that already exists (your garage, neighbours' garages, the clubhouse, the shop, the workshop, the market). Pulled ahead of W08 racing (owner's call, 2026-12-04 — same mechanism as D-066). No racing, no presence, no new economy.",
       "demo": "A founder opens /world, sees Chapter 1 with the steps they already did ticked, taps Drive, drives to a neighbour's garage, visits it, and the step ticks; the chapter completes with the Newcomer plate in their inventory. All six themes at 360 px + 1280 px.",
       "ships": "`quest_cadence` 'story', Chapter 1 rows, `world_story` flag (OFF), `world_story_sync` RPC, the story panel on /world, /world/drive — all dark behind `world_story`.",
-      "risks": "A canvas screen is new ground for D-027 (D-115 is the explicit exception; the garage scene stays CSS). Credits for a whole chapter in one day clip at the daily ceiling (D-070) — by design. Chapters 2–3 are copy only until W07's meetup rewards and the marketplace bridge are on for the cohort.",
+      "risks": "A canvas screen is new ground for D-027 (D-117 is the explicit exception; the garage scene stays CSS). Credits for a whole chapter in one day clip at the daily ceiling (D-070) — by design. Chapters 2–3 are copy only until W07's meetup rewards and the marketplace bridge are on for the cohort.",
       "migrations": "0019a world_story_cadence, 0019b world_story_chapter1",
       "flags": "world_story (seeded, OFF)",
       "tasks": [
@@ -1139,7 +1139,7 @@
           "feature": "Docs",
           "type": "docs",
           "title": "Spec, decisions, PROGRESS-WORLD",
-          "desc": "07 §2.8 Pillar G, 04 F-29, 03 §2.55; D-115 (canvas drive screen), D-116 (story quests), D-117 (screen sign-off); PROGRESS-WORLD.",
+          "desc": "07 §2.8 Pillar G, 04 F-29, 03 §2.56; D-117 (canvas drive screen), D-118 (story quests), D-119 (screen sign-off); PROGRESS-WORLD.",
           "est": 1,
           "deps": "MV-W13-04"
         },
@@ -1148,7 +1148,7 @@
           "feature": "F-29",
           "type": "ops",
           "title": "Flip `world_story` for founders; Chapter 2 rows",
-          "desc": "Sreejith: accept D-115…D-117 on the preview, flip `world_story` with `world_earn`; Chapter 2 \"Host night\" quest rows once W07's meetup rewards are on for the cohort (data only, no code).",
+          "desc": "Sreejith: accept D-117…D-119 on the preview, flip `world_story` with `world_earn`; Chapter 2 \"Host night\" quest rows once W07's meetup rewards are on for the cohort (data only, no code).",
           "est": 1,
           "deps": "MV-W13-05"
         }
@@ -1159,7 +1159,7 @@
       "name": "W14 Real city — Bengaluru MG Road on the drive map",
       "goal": "The drive map stops being an authored toy town and becomes a real district: OpenStreetMap streets, building footprints with heights, parks, the Namma Metro viaduct and landmarks, rendered procedurally in 2.5D; the story's places are real buildings. Owner's call of 2026-12-04 (\"this is very basic… we need to simulate a real city… start with Bangalore… real map\"). Still no racing, no presence, no new economy.",
       "demo": "Open /world/drive: Brigade Road, Church Street, MG Road with the purple-line viaduct, Vidhana Soudha's domes, the High Court in red, Cubbon Park's canopy, traffic; drive from your garage to Mayo Hall (the clubhouse) by tapping it; the arrival card opens the meetup. Day and night from the theme. 60 fps on a laptop, playable on a phone.",
-      "ships": "`scripts/osm-district.mjs` + `public/world/districts/blr-mgroad.json` (static asset, ~250 KB gz), the city engine + painter, the Bengaluru art references, D-118; dark behind `world_story` like W13.",
+      "ships": "`scripts/osm-district.mjs` + `public/world/districts/blr-mgroad.json` (static asset, ~250 KB gz), the city engine + painter, the Bengaluru art references, D-120; dark behind `world_story` like W13.",
       "risks": "Overpass capacity (the pull retries across mirrors; the raw pull is cached in .cache/osm). Phone frame rate depends on the baked static layer — measure on a real device before the flag flip. OSM heights are sparse (446 of 5,700 footprints): defaults by kind + the landmark overrides carry the skyline. ODbL attribution must stay on the page.",
       "migrations": "—",
       "flags": "— (rides world_story)",
@@ -1187,7 +1187,7 @@
           "feature": "F-29",
           "type": "frontend",
           "title": "2.5D painter + landmark pack",
-          "desc": "Baked static layer (2.2 viewports, dpr-capped) re-painted only when the car nears its edge; per-frame traffic, car, occluders, markers; minimap; day/night from the theme's --bg; the city's own palette (D-118 exception to rule 13); landmark shapes: soudha (domes), heritage red/cream (colonnade, pediment), church (tower + spire), glass (floor bands, UB Tower helipad), stadium (bowl, infield, masts), slab (window bands); viaduct piers + deck + elevated stations.",
+          "desc": "Baked static layer (2.2 viewports, dpr-capped) re-painted only when the car nears its edge; per-frame traffic, car, occluders, markers; minimap; day/night from the theme's --bg; the city's own palette (D-120 exception to rule 13); landmark shapes: soudha (domes), heritage red/cream (colonnade, pediment), church (tower + spire), glass (floor bands, UB Tower helipad), stadium (bowl, infield, masts), slab (window bands); viaduct piers + deck + elevated stations.",
           "est": 4,
           "deps": "MV-W14-02"
         },
@@ -1204,8 +1204,8 @@
           "id": "MV-W14-05",
           "feature": "Docs",
           "type": "docs",
-          "title": "References, D-118, PROGRESS-WORLD",
-          "desc": "`docs/plan/world-art/bengaluru-references.md` (landmarks, streets, street kit, seasons, palette, top-10), 07 §2.8 / 04 F-29 updates, D-118, 08 W14 rows.",
+          "title": "References, D-120, PROGRESS-WORLD",
+          "desc": "`docs/plan/world-art/bengaluru-references.md` (landmarks, streets, street kit, seasons, palette, top-10), 07 §2.8 / 04 F-29 updates, D-120, 08 W14 rows.",
           "est": 1,
           "deps": "MV-W14-04"
         },
@@ -1225,7 +1225,7 @@
       "name": "W15 Drive view — the real city in 3D, from behind the wheel",
       "goal": "The drive map becomes a video-game drive: a chase camera behind your car, real streets and buildings rising around you, sky, fog, lit windows at night — on the same OpenStreetMap district, physics, places and story as W14. Owner's call of 2026-12-04 (\"as similar to a video game… you can actually drive the car through the streets\"). Hand-written WebGL, no library.",
       "demo": "Open /world/drive: you sit behind your car on Mahatma Gandhi Road, drive down Brigade Road between the buildings, turn into Church Street, tap Mayo Hall and the car routes there; M flips to the painted map and back; dark themes drive at night with lit windows.",
-      "ships": "`components/world/drive/gl/*` (matrices, ear-clipping, mesh builders, tiled city geometry, renderer, chase camera, lighting), DriveMap with the drive view default + the map toggle; D-119. Dark behind `world_story`.",
+      "ships": "`components/world/drive/gl/*` (matrices, ear-clipping, mesh builders, tiled city geometry, renderer, chase camera, lighting), DriveMap with the drive view default + the map toggle; D-121. Dark behind `world_story`.",
       "risks": "Phones: 90k vertices per frame is light for any GPU, but the first build of the city geometry (~5,700 buildings + windows) takes a few hundred ms on load — measure on a real device. Software-GL headless Chromium is not a frame-rate reference (SwiftShader).",
       "migrations": "—",
       "flags": "— (rides world_story)",
@@ -1270,8 +1270,8 @@
           "id": "MV-W15-05",
           "feature": "Docs",
           "type": "docs",
-          "title": "D-119, PROGRESS-WORLD",
-          "desc": "D-119 (3D drive view, no library, supersedes the 2.5D-only line for this screen), 07 §2.8 / 04 F-29 notes, 08 W15 rows.",
+          "title": "D-121, PROGRESS-WORLD",
+          "desc": "D-121 (3D drive view, no library, supersedes the 2.5D-only line for this screen), 07 §2.8 / 04 F-29 notes, 08 W15 rows.",
           "est": 0.5,
           "deps": "MV-W15-04"
         },
@@ -1291,7 +1291,7 @@
       "name": "W16 Heads-up navigation — the way, the detours, the names on the street",
       "goal": "Every programmed drive shows the way like a car's sat-nav: a route line on the road and the minimap, a turn banner with distances and real street names, Google-Maps-style re-routing when the driver takes a detour (and how far off the way the car is until it re-plans), the identifiable buildings and landmarks along the way with the side they pass on, floating labels as you pass them, and a nearby list with distance and bearing (\"Varun's garage · 320 m · on your left\"). Owner's call of 2026-12-06.",
       "demo": "Open /world/drive: the banner reads \"60 m · Turn right onto Hayes Road · 2.9 km · Rafiq's Showroom\" with the blue line ahead on the road and on the minimap; press Go and watch the labels (\"Vista Tribute\", \"Devatha Plaza\") float over the buildings and \"Passing Vista Tribute\" appear; take over with the arrow keys and drive straight past the turn — \"Off route · 35 m from the way · Finding a new way…\", then a fresh route from where you are; the Along the way and Nearby lists under the canvas update as you drive.",
-      "ships": "`city/nav.ts` (pure: annotated routes with legs / turns / waypoints, progress with a monotonic window, re-plan, notables index, bearings, distance copy) + Vitest, `routeMesh` (3D ribbon with flowing chevrons), route on the minimap, the turn banner / End / passing pill / floating labels / Along the way / Nearby in DriveMap, `TurnIcon`, `NAV_COPY`; the pipeline fix that keeps junction nodes (the road graph was islands) + T-junction linking in `buildWorld`; D-120. Dark behind `world_story`. W16-05: the player's car as a styled diecast model (D-121). W16-07: the diecast model v2 (cross-section loft, signature shapes, traffic as cached diecasts). W16-08: other collectors live on the map behind `world_presence` (Realtime Presence channel, labels, list, callout; harness ghost). D-122.",
+      "ships": "`city/nav.ts` (pure: annotated routes with legs / turns / waypoints, progress with a monotonic window, re-plan, notables index, bearings, distance copy) + Vitest, `routeMesh` (3D ribbon with flowing chevrons), route on the minimap, the turn banner / End / passing pill / floating labels / Along the way / Nearby in DriveMap, `TurnIcon`, `NAV_COPY`; the pipeline fix that keeps junction nodes (the road graph was islands) + T-junction linking in `buildWorld`; D-122. Dark behind `world_story`. W16-05: the player's car as a styled diecast model (D-123). W16-07: the diecast model v2 (cross-section loft, signature shapes, traffic as cached diecasts). W16-08: other collectors live on the map behind `world_presence` (Realtime Presence channel, labels, list, callout; harness ghost). D-124.",
       "risks": "Labels are DOM spans moved every frame (7 at most) — cheap, but check on a real phone with the rest of W15; the notable filter (landmark flag, civic kinds, big named buildings) is a heuristic over OSM names and will need a per-district curation list once more districts land. W16-08: the presence channel is open to any authenticated client until it is made private (RLS on realtime.messages) and the n² presence-diff fan-out needs quota maths before a cohort flip; the ghost only proves the screen, not the channel — a two-account check on staging is the owner's.",
       "migrations": "—",
       "flags": "world_presence (OFF) for W16-08; the rest rides world_story",
@@ -1327,8 +1327,8 @@
           "id": "MV-W16-04",
           "feature": "Docs",
           "type": "docs",
-          "title": "D-120, PROGRESS-WORLD, Playwright",
-          "desc": "D-120 (HUD navigation), 04 F-29 / 07 §2.8 lines, 08 W16 rows, e2e asserts the banner and the Nearby list.",
+          "title": "D-122, PROGRESS-WORLD, Playwright",
+          "desc": "D-122 (HUD navigation), 04 F-29 / 07 §2.8 lines, 08 W16 rows, e2e asserts the banner and the Nearby list.",
           "est": 0.5,
           "deps": "MV-W16-03"
         },
@@ -1337,7 +1337,7 @@
           "feature": "F-29",
           "type": "frontend",
           "title": "The player's car as a diecast model",
-          "desc": "`drive/carSpec.ts` (body style + paint from the featured item's catalogue name: liveries table, hashed diecast paint fallback, model name before brand) + `gl/carModel.ts` (profile-lofted low-poly body with a narrower greenhouse, cylinder wheels with rims that turn with an odometer, lamps, grille, bumpers, mirrors, spoiler / roof rails / open bed per style, a shadow pad); gloss as negative emissive in the shader (Blinn-Phong + rim sheen); harness `?car=<style>` preview; Vitest for the spec and the mesh. D-121.",
+          "desc": "`drive/carSpec.ts` (body style + paint from the featured item's catalogue name: liveries table, hashed diecast paint fallback, model name before brand) + `gl/carModel.ts` (profile-lofted low-poly body with a narrower greenhouse, cylinder wheels with rims that turn with an odometer, lamps, grille, bumpers, mirrors, spoiler / roof rails / open bed per style, a shadow pad); gloss as negative emissive in the shader (Blinn-Phong + rim sheen); harness `?car=<style>` preview; Vitest for the spec and the mesh. D-123.",
           "est": 2.5,
           "deps": "MV-W16-04"
         },
@@ -1355,7 +1355,7 @@
           "feature": "F-29",
           "type": "frontend",
           "title": "Diecast model v2 + traffic fleet",
-          "desc": "`gl/carShapes.ts` (six generic bodies, twelve signature models, bus + auto) and the loft builder in `gl/carModel.ts` (rings with smooth normals, arches + wells, greenhouse with pillars, shaped lamps, jewellery, 16-segment wheels), `carSpec.ts` signature detection, `DiecastCache` + `MeshBuffer.appendRotated` for the traffic within 100 m (box LOD beyond), `?cam=close|front` showcase cameras; Vitest per shape + cache; D-122.",
+          "desc": "`gl/carShapes.ts` (six generic bodies, twelve signature models, bus + auto) and the loft builder in `gl/carModel.ts` (rings with smooth normals, arches + wells, greenhouse with pillars, shaped lamps, jewellery, 16-segment wheels), `carSpec.ts` signature detection, `DiecastCache` + `MeshBuffer.appendRotated` for the traffic within 100 m (box LOD beyond), `?cam=close|front` showcase cameras; Vitest per shape + cache; D-124.",
           "est": 3,
           "deps": "MV-W16-05"
         },
@@ -1364,7 +1364,7 @@
           "feature": "F-29",
           "type": "frontend",
           "title": "Collectors on the road (presence)",
-          "desc": "`drive/presence.ts` (Realtime Presence channel per district, zod payload, 1 s send throttle + heartbeat; Vitest), DriveMap: others as diecasts + name labels, dead reckoning, \"Collectors on the road\" list, callout within 28 m, `world.drive_collector_passed`; `city/ghost.ts` harness collector (`?ghost=1`) + real-district Vitest + Playwright; behind `world_presence`; D-122.",
+          "desc": "`drive/presence.ts` (Realtime Presence channel per district, zod payload, 1 s send throttle + heartbeat; Vitest), DriveMap: others as diecasts + name labels, dead reckoning, \"Collectors on the road\" list, callout within 28 m, `world.drive_collector_passed`; `city/ghost.ts` harness collector (`?ghost=1`) + real-district Vitest + Playwright; behind `world_presence`; D-124.",
           "est": 3,
           "deps": "MV-W16-07"
         },

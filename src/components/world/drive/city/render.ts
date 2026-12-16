@@ -1,4 +1,4 @@
-// The city painter (MV-W14-03/04/05, D-118): a 2.5D oblique projection of real geometry. The
+// The city painter (MV-W14-03/04/05, D-120): a 2.5D oblique projection of real geometry. The
 // static city (ground, roads, parks, buildings, landmarks, trees, the metro, labels) is BAKED
 // into an offscreen bitmap three viewports wide and redrawn only when the car nears its edge;
 // a frame then blits it and paints what moves — traffic, the car (with the few buildings in

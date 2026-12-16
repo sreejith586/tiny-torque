@@ -1,4 +1,4 @@
-// A small raw-WebGL renderer for the drive view (MV-W15, D-119): one shader (flat colour per
+// A small raw-WebGL renderer for the drive view (MV-W15, D-121): one shader (flat colour per
 // vertex, Lambert sun + hemisphere ambient, distance fog, emissive windows at night), static city
 // geometry uploaded once per tile and culled by distance, one dynamic buffer for what moves.
 // No library: ~300 lines is what the drive route needs, and it keeps the route inside the

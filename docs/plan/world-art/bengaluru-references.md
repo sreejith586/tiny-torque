@@ -1,4 +1,4 @@
-# Bengaluru 2.5D — art-direction reference pack (W14, D-118)
+# Bengaluru 2.5D — art-direction reference pack (W14, D-120)
 
 > Collected 2026-12-04 for the real-city drive map (`/world/drive`, district `blr-mgroad`). Shapes, colours, proportions, street furniture and landmark silhouettes reproducible with extruded boxes + a few primitives (cylinders, domes, pitched roofs) on canvas. URLs are Wikipedia / Wikimedia Commons unless noted (freely licensed); **nothing is downloaded into the repo** — the renderer is procedural (D-086). Hex values are inferences from captions and page text, not sampled: starting points, not truth. "(unverified)" marks details the pages did not confirm. Commons file URL pattern: `https://commons.wikimedia.org/wiki/File:<filename>`.
 

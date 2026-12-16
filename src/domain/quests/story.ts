@@ -1,4 +1,4 @@
-// F-29 story chapters — the pure half (MV-W13-02, 07 §2.8, D-116). The DATABASE completes and pays
+// F-29 story chapters — the pure half (MV-W13-02, 07 §2.8, D-118). The DATABASE completes and pays
 // story steps (world_story_evaluate, through the same world_quest_complete as daily / weekly); this
 // file only shapes what it stored into chapters for the panel and the drive map, and mirrors the
 // evaluation arithmetic so a Vitest can prove the view is a pure function of quests + progress.

@@ -1,4 +1,4 @@
-// The diecast model (W16-05 → W16-07, D-121 / D-122, pure): a car lofted from a shape in
+// The diecast model (W16-05 → W16-07, D-123 / D-124, pure): a car lofted from a shape in
 // carShapes.ts. The lower body is a grid of stations along the length, each a seven-point half
 // ring (underbody edge, sill, the widest point at hub height, the belt, the shoulder, the deck,
 // the centreline) with smooth normals, so panels curve instead of reading as a box; the wheel

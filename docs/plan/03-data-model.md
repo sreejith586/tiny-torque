@@ -264,7 +264,7 @@ One row per UTC week (Monday), last 52 weeks: `week_start date`, cohort columns 
 
 ~~0015 `clubs_meetups` (W06)~~ — landed as §2.43–§2.47 (`check_in_meetup()` and the in-person columns stay in 0017). 0016 `races` (W08): `race_stats_versions`, `races`, `race_entries`, `race_results` (immutable), `enter_race()`, `lock_race()`. 0017 `meetups_irl` (W10): `venue_private`, `check_in_meetup()`. 0018 `world_ops` (W11): leaderboard views, cost-guard tables.
 
-### 2.55 Story quests (modify `quests`) — F-29, 0019a / 0019b
+### 2.56 Story quests (modify `quests`) — F-29, 0019a / 0019b
 
 - `quest_cadence` + `story` (own migration file: a new enum value cannot be used in the transaction that adds it).
 - `quests.chapter integer`, `quests.step integer` — both set iff `cadence = story` (check), unique `(chapter, step)` among story rows; `rule.filter` optional jsonb object (`@>` on `domain_events.payload`).

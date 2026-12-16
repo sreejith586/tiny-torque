@@ -161,7 +161,7 @@ export async function getQuestBoard(
   };
 }
 
-// ---- F-29 story chapters (MV-W13-02, D-116) ----
+// ---- F-29 story chapters (MV-W13-02, D-118) ----
 export {
   STORY_PERIOD_START,
   STORY_PERIOD_END,

@@ -1,4 +1,4 @@
-// The city's own colours (MV-W14-03, D-118): asphalt is asphalt and the Purple Line is purple in
+// The city's own colours (MV-W14-03, D-120): asphalt is asphalt and the Purple Line is purple in
 // every theme — these are facts about Bengaluru, not UI chrome, so they are data here (the one
 // documented exception to rule 13's "no hex in components"; the HUD, cards and buttons around
 // the canvas stay on theme tokens). Source: docs/plan/world-art/bengaluru-references.md.
@@ -158,7 +158,7 @@ export function cityPalette(themeBg: string): CityPalette {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The player's diecast (W16-06, D-121): paints and liveries are facts about the toy cars, not
+// The player's diecast (W16-06, D-123): paints and liveries are facts about the toy cars, not
 // UI chrome — same exception as the city colours above.
 // ---------------------------------------------------------------------------------------------
 

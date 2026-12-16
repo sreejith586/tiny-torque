@@ -1,7 +1,7 @@
 // The district as 3D geometry (MV-W15, pure): tiles of flat-coloured triangles built from the
 // same OpenStreetMap data the 2.5D map paints — ground, areas, roads with markings, buildings
 // (extruded, landmark shapes), the metro viaduct and stations, trees, and at night lit windows.
-// Colours come from the city palette (D-118); the theme decides day or night.
+// Colours come from the city palette (D-120); the theme decides day or night.
 import { districtMeta } from '../city/districts';
 import { centroid, hash32, polygonBounds } from '../city/geom';
 import type { CityPalette } from '../city/palette';

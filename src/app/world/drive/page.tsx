@@ -54,7 +54,7 @@ function toDriveStory(story: StoryView | null): DriveStory | null {
   };
 }
 
-// /world/drive (MV-W13-03 → MV-W14-03, F-29, D-115 / D-118): a real district you drive around.
+// /world/drive (MV-W13-03 → MV-W14-03, F-29, D-117 / D-120): a real district you drive around.
 // Gate = session → `world` (loadWorldPage) → `world_story` (404 while dark, D-028); the fixture
 // harness renders it without either. The district file itself is a static asset the client
 // fetches; the page only decides WHO is on the map (neighbours = open garages near you first,

@@ -1,4 +1,4 @@
--- pgTAP for 0019a/0019b world_story (MV-W13-01/02, F-29, D-070 / D-071 / D-077 / D-116, D-013).
+-- pgTAP for 0019a/0019b world_story (MV-W13-01/02, F-29, D-070 / D-071 / D-077 / D-118, D-013).
 -- The `story` cadence has one all-time period; story rows never appear in current_quests(); rule.filter
 -- narrows a counter to events whose payload contains it; the chapter is dark until `world_story` AND
 -- `world_earn` are on for the user; world_story_sync() completes steps a collector already did (once —

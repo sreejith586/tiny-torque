@@ -1,9 +1,9 @@
-// Other collectors on the same streets (W16-08, D-122, behind `world_presence`): a Supabase
+// Other collectors on the same streets (W16-08, D-124, behind `world_presence`): a Supabase
 // Realtime Presence channel per district. Every driver on the map tracks a small, PII-free
 // payload (handle, display name, car label, shape + paint, pose) at most once a second while
 // moving, and reads everyone else's from the presence state; the map draws them as diecasts
 // with a name over the roof, lists them with distance and bearing, and calls one out when it
-// passes close by. Nothing is stored: a position is gone the moment the tab closes (D-115's
+// passes close by. Nothing is stored: a position is gone the moment the tab closes (D-117's
 // "nothing server-side is a game state" still holds). The channel work is thin; the parsing and
 // the send throttle are pure so they can be tested.
 import { z } from 'zod';

@@ -1,4 +1,4 @@
-// A district as scripts/osm-district.mjs writes it (MV-W14-01, D-118): real OpenStreetMap
+// A district as scripts/osm-district.mjs writes it (MV-W14-01, D-120): real OpenStreetMap
 // geometry projected to metres around an origin (x east, y SOUTH — screen-like), compact keys.
 // zod at the boundary (D-013): the file is fetched at runtime, so it is parsed, never trusted.
 import { z } from 'zod';

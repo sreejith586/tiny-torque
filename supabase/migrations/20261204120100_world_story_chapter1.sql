@@ -1,5 +1,5 @@
 -- 0019b_world_story_chapter1 — MV-W13-01…02 (F-29 story chapters & the drive map), 07 §2.8,
--- D-116 (story quests ride the earn engine), D-115 (drive map), D-070 / D-071 (ceiling, server
+-- D-118 (story quests ride the earn engine), D-117 (drive map), D-070 / D-071 (ceiling, server
 -- authority), D-077 (new flag `world_story`, seeded OFF — ships dark), D-009 (events).
 -- Builds on 0014 quests_seasons + 0014b earn_engine + 20261111 replay fix; the enum value
 -- `'story'` was added by the previous file (one transaction per file).

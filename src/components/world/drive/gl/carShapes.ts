@@ -1,4 +1,4 @@
-// The diecast shapes (W16-07, D-122, pure data): every car on the drive map is lofted from one
+// The diecast shapes (W16-07, D-124, pure data): every car on the drive map is lofted from one
 // of these — a deck line (the top of the lower body, bonnet → belt → boot), a plan line (half
 // width along the length), a greenhouse (windscreen base / top, rear glass top / base, roof
 // height, tumblehome) and a lamp / wing / extras vocabulary. Six generic bodies carry any
