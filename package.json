@@ -81,6 +81,9 @@
     ]
   },
   "pnpm": {
+    "overrides": {
+      "dompurify": ">=3.5.0"
+    },
     "auditConfig": {
       "ignoreGhsas": [
         "GHSA-4r6h-8v6p-xvw6",
