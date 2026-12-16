@@ -239,3 +239,21 @@ export function WorldIcon(props: IconProps) {
     </Base>
   );
 }
+
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <polyline points="15 18 9 12 15 6" />
+    </Base>
+  );
+}
+
+// Four-point sparkle on the "AI enhanced" pill (F-03b gallery mockup, D-124).
+export function SparkleIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+      <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" />
+    </Base>
+  );
+}

@@ -6,6 +6,8 @@ export const CORE_FLAG_KEYS = [
   'email_otp',
   'ai_scan',
   'ai_scan_group',
+  // S11-06 (F-03b, D-124): the AI-enhanced gallery shot after a scan / from the item page
+  'ai_enhance',
   'csv_import',
   'marketplace_publish',
   'offers',
