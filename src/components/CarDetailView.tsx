@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { deleteCollectionItem, updateCollectionItem } from '@/domain/garage';
+import { deleteCollectionItem, galleryMedia, updateCollectionItem } from '@/domain/garage';
 import type { CollectionItemRow, GarageItem } from '@/domain/garage';
+import { enhanceItem, renderErrorMessage } from '@/domain/ai';
 import type { TablesUpdate } from '@/lib/supabase/types';
 import {
   publishListing,
@@ -17,7 +18,10 @@ import {
 } from '@/domain/marketplace';
 import MediaImage from './MediaImage';
 import Paywall from './Paywall';
+import { Spinner } from './Loaders';
+import { SparkleIcon } from './icons';
 import marketStyles from './Market.module.css';
+import galleryStyles from './Garage.module.css';
 
 const FIELDS: Array<{ key: keyof CollectionItemRow; label: string }> = [
   { key: 'brand', label: 'Brand' },
@@ -35,6 +39,7 @@ export default function CarDetailView({
   item,
   isOwner,
   publishEnabled = false,
+  enhanceEnabled = false,
   existingListing = null,
   defaultCurrency = 'AED',
   currencyOptions = [defaultCurrency],
@@ -42,6 +47,8 @@ export default function CarDetailView({
   item: GarageItem;
   isOwner: boolean;
   publishEnabled?: boolean;
+  /** `ai_enhance` flag (F-03b): shows the "AI gallery shot" button to the owner. */
+  enhanceEnabled?: boolean;
   existingListing?: Listing | null;
   defaultCurrency?: string;
   currencyOptions?: string[];
@@ -59,6 +66,13 @@ export default function CarDetailView({
   const [isFavorite, setIsFavorite] = useState(item.is_favorite);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // F-03b: the AI gallery shot leads; the collector's own photos follow and are one tap away.
+  const pictures = galleryMedia(item);
+  const [heroId, setHeroId] = useState<string | null>(null);
+  const hero = pictures.find((p) => p.id === heroId) ?? pictures[0];
+  const heroIsRender = !!item.render && hero?.id === item.render.id;
+  const [enhancing, setEnhancing] = useState(false);
+  const [enhanceMessage, setEnhanceMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [listing, setListing] = useState(existingListing);
@@ -165,6 +179,20 @@ export default function CarDetailView({
     }
   }
 
+  async function handleEnhance() {
+    setEnhancing(true);
+    setEnhanceMessage(null);
+    try {
+      await enhanceItem(supabase, item.id);
+      setHeroId(null);
+      router.refresh();
+    } catch (err) {
+      setEnhanceMessage(renderErrorMessage(err));
+    } finally {
+      setEnhancing(false);
+    }
+  }
+
   async function handleDelete() {
     if (!window.confirm(`Remove this ${item.brand} from your garage? This can't be undone.`))
       return;
@@ -188,8 +216,9 @@ export default function CarDetailView({
       <div
         className="car-photo"
         style={{
+          position: 'relative',
           borderRadius: 14,
-          marginBottom: 16,
+          marginBottom: 10,
           width: '100%',
           aspectRatio: '4 / 3',
           overflow: 'hidden',
@@ -197,29 +226,100 @@ export default function CarDetailView({
         }}
       >
         <MediaImage
-          src={item.media[0]?.url}
-          mediaId={item.media[0]?.id}
+          src={hero?.url}
+          mediaId={hero?.id}
           alt={item.brand}
           width={960}
           priority
           style={{ width: '100%', height: '100%', objectFit: 'cover' }}
         />
+        {item.render && (
+          <span className={`${galleryStyles.pill} ${heroIsRender ? '' : galleryStyles.pillPlain}`}>
+            {heroIsRender ? (
+              <>
+                <SparkleIcon size={14} />
+                AI enhanced
+              </>
+            ) : (
+              'Original upload'
+            )}
+          </span>
+        )}
       </div>
 
-      {item.media.length > 1 && (
-        <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-          {item.media.map((m) => (
-            <div key={m.id} style={{ width: 56, height: 56, borderRadius: 8, overflow: 'hidden' }}>
-              <MediaImage
-                src={m.url}
-                mediaId={m.id}
-                alt=""
-                width={240}
-                style={{ width: 56, height: 56, objectFit: 'cover' }}
-              />
-            </div>
-          ))}
+      {(pictures.length > 1 || (isOwner && enhanceEnabled && item.media.length > 0)) && (
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            marginBottom: 16,
+          }}
+        >
+          {pictures.length > 1 &&
+            pictures.map((m) => {
+              const isRender = item.render?.id === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setHeroId(m.id)}
+                  aria-label={isRender ? 'Show the AI enhanced picture' : 'Show this photo'}
+                  aria-pressed={hero?.id === m.id}
+                  style={{
+                    position: 'relative',
+                    width: 56,
+                    height: 56,
+                    padding: 0,
+                    borderRadius: 8,
+                    overflow: 'hidden',
+                    border: `2px solid ${hero?.id === m.id ? 'var(--orange)' : 'transparent'}`,
+                    background: 'var(--panel-alt)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <MediaImage
+                    src={m.url}
+                    mediaId={m.id}
+                    alt=""
+                    width={240}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                  {isRender && <span className={galleryStyles.thumbAi}>AI</span>}
+                </button>
+              );
+            })}
+          {isOwner && enhanceEnabled && item.media.length > 0 && (
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{
+                width: 'auto',
+                marginLeft: 'auto',
+                padding: '8px 12px',
+                fontSize: 12,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+              onClick={handleEnhance}
+              disabled={enhancing}
+            >
+              {enhancing ? <Spinner /> : <SparkleIcon size={14} />}
+              {enhancing
+                ? 'Creating gallery shot…'
+                : item.render
+                  ? 'Redo AI gallery shot'
+                  : 'Create AI gallery shot'}
+            </button>
+          )}
         </div>
+      )}
+      {enhanceMessage && (
+        <p className="field-error" style={{ marginTop: -6, marginBottom: 12 }}>
+          {enhanceMessage}
+        </p>
       )}
 
       {!editing ? (

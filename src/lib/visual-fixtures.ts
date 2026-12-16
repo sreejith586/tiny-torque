@@ -63,6 +63,14 @@ const PHOTO =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#b45309"/><rect x="70" y="150" width="260" height="70" rx="18" fill="#fde68a"/><circle cx="130" cy="228" r="26" fill="#1f2937"/><circle cx="270" cy="228" r="26" fill="#1f2937"/></svg>'
   );
 
+// The AI gallery shot (F-03b): a dark studio plate with the same car on a pedestal, so the
+// gallery view, the badge and the original/enhanced toggle all render without a model call.
+const RENDER =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><radialGradient id="g" cx="50%" cy="20%" r="70%"><stop offset="0" stop-color="#3a2a12"/><stop offset="1" stop-color="#0b0a09"/></radialGradient></defs><rect width="400" height="300" fill="url(#g)"/><ellipse cx="200" cy="248" rx="150" ry="22" fill="#1c1a17"/><ellipse cx="200" cy="244" rx="150" ry="18" fill="#2a2622"/><rect x="80" y="160" width="240" height="64" rx="18" fill="#1d4ed8"/><rect x="120" y="138" width="130" height="40" rx="14" fill="#60a5fa"/><circle cx="135" cy="228" r="24" fill="#0f172a"/><circle cx="265" cy="228" r="24" fill="#0f172a"/><circle cx="135" cy="228" r="9" fill="#94a3b8"/><circle cx="265" cy="228" r="9" fill="#94a3b8"/></svg>'
+  );
+
 const base = {
   owner_id: OWNER,
   created_at: '2026-09-01T08:00:00.000Z',
@@ -93,6 +101,8 @@ const base = {
   search: null as string | null,
   // media for display (DisplayMedia[]) — data-URL previews so the harness renders photos
   media: [] as { id: string; url?: string | null }[],
+  // the AI gallery shot (item_render) — only the first fixture has one
+  render: null as { id: string; url?: string | null } | null,
 };
 
 export const FIXTURE_ITEMS: GarageItem[] = [
@@ -116,6 +126,7 @@ export const FIXTURE_ITEMS: GarageItem[] = [
       { id: 'fix-1a', url: PHOTO },
       { id: 'fix-1b', url: PHOTO },
     ],
+    render: { id: 'fix-1r', url: RENDER },
   },
   {
     ...base,

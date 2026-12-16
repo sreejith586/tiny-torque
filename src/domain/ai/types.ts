@@ -36,3 +36,28 @@ export class ScanQuotaError extends Error {
     this.plan = plan;
   }
 }
+
+/** Result of the `ai-enhance` Edge Function (F-03b, D-124): the new `item_render` media row. */
+export interface AiRenderResult {
+  media_id: string;
+  job_id: string | null;
+  model: string | null;
+}
+
+/** Thrown when gallery shots are switched off (the `ai_enhance` kill switch, D-018). */
+export class RenderUnavailableError extends Error {
+  readonly code = 'feature_disabled';
+  constructor(message = 'AI gallery shots are switched off right now.') {
+    super(message);
+    this.name = 'RenderUnavailableError';
+  }
+}
+
+/** Thrown when the per-item / per-day render cap is reached (cost guard in the function). */
+export class RenderLimitError extends Error {
+  readonly code = 'render_limit';
+  constructor(message = 'This car has been enhanced enough for today.') {
+    super(message);
+    this.name = 'RenderLimitError';
+  }
+}

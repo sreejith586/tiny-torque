@@ -34,6 +34,11 @@ export const EVENT_TYPES = [
   'scan.requested',
   'scan.completed',
   'scan.accepted',
+  // F-03b (MV-S11-06, D-124): the AI-enhanced gallery shot; completed/failed are written by the
+  // ai_render_jobs trigger, requested by the screen that asks for one
+  'render.requested',
+  'render.completed',
+  'render.failed',
   'import.completed',
   'listing.published',
   'listing.updated',

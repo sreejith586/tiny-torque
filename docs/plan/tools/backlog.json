@@ -1045,6 +1045,15 @@
           "desc": "What the data says vs 01 §6; decide priority-placement stance; groom H2 backlog.",
           "est": 1,
           "deps": "MV-S11-03"
+        },
+        {
+          "id": "MV-S11-06",
+          "feature": "F-03",
+          "type": "fullstack",
+          "title": "AI-enhanced gallery shot + gallery garage view",
+          "desc": "After a scan (and from the item page) the `ai-enhance` Edge Function makes a studio gallery shot of the collector's own photo with Gemini's Flash image model, stored as media kind `item_render` and metered in `ai_render_jobs` (3 per car / 60 per collector a day); the garage opens in a gallery view (hero on a lit pedestal, AI-enhanced / original toggle, thumbnail strip) with grid and list behind the toggle; cards and the item page lead with the render. Flag `ai_enhance` (OFF). Owner steps: `GEMINI_API_KEY` secret, deploy, flag, Flash-vs-Pro bake-off. D-115 / D-116.",
+          "est": 8,
+          "deps": "MV-S11-04"
         }
       ],
       "ships": "`invite_only` cohorts opened to the full pilot (30–80). Production is now the pilot."

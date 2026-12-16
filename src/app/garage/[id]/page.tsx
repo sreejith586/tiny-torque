@@ -16,6 +16,7 @@ async function loadItem(id: string, searchParams: Record<string, string | string
       item,
       isOwner: true,
       publishEnabled: true,
+      enhanceEnabled: true,
       existingListing: null as Listing | null,
       defaultCurrency: 'INR',
       currencyOptions: FIXTURE_COUNTRIES.map((c) => c.currency),
@@ -35,23 +36,34 @@ async function loadItem(id: string, searchParams: Record<string, string | string
       item,
       isOwner,
       publishEnabled: false,
+      enhanceEnabled: false,
       existingListing: null as Listing | null,
       defaultCurrency: 'AED',
       currencyOptions: [] as string[],
     };
   }
 
-  const [publishEnabled, existingListing, { data: profile }, countries] = await Promise.all([
-    isFlagEnabled(supabase, 'marketplace_publish', { userId: user.id }),
-    findActiveListingForItem(supabase, user.id, item.id),
-    supabase.from('profiles').select('country_code').eq('id', user.id).maybeSingle(),
-    listEnabledCountries(supabase),
-  ]);
+  const [publishEnabled, enhanceEnabled, existingListing, { data: profile }, countries] =
+    await Promise.all([
+      isFlagEnabled(supabase, 'marketplace_publish', { userId: user.id }),
+      isFlagEnabled(supabase, 'ai_enhance', { userId: user.id }),
+      findActiveListingForItem(supabase, user.id, item.id),
+      supabase.from('profiles').select('country_code').eq('id', user.id).maybeSingle(),
+      listEnabledCountries(supabase),
+    ]);
   const defaultCurrency =
     countries.find((c) => c.code === profile?.country_code)?.currency ?? 'AED';
   const currencyOptions = Array.from(new Set(countries.map((c) => c.currency)));
 
-  return { item, isOwner, publishEnabled, existingListing, defaultCurrency, currencyOptions };
+  return {
+    item,
+    isOwner,
+    publishEnabled,
+    enhanceEnabled,
+    existingListing,
+    defaultCurrency,
+    currencyOptions,
+  };
 }
 
 export default async function CarDetailPage({
@@ -62,8 +74,15 @@ export default async function CarDetailPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
-  const { item, isOwner, publishEnabled, existingListing, defaultCurrency, currencyOptions } =
-    await loadItem(id, await searchParams);
+  const {
+    item,
+    isOwner,
+    publishEnabled,
+    enhanceEnabled,
+    existingListing,
+    defaultCurrency,
+    currencyOptions,
+  } = await loadItem(id, await searchParams);
 
   return (
     <main style={{ padding: '20px 16px', flex: 1 }}>
@@ -71,6 +90,7 @@ export default async function CarDetailPage({
         item={item}
         isOwner={isOwner}
         publishEnabled={publishEnabled}
+        enhanceEnabled={enhanceEnabled}
         existingListing={existingListing}
         defaultCurrency={defaultCurrency}
         currencyOptions={currencyOptions}

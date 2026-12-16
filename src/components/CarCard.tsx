@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { MouseEvent } from 'react';
 import Link from 'next/link';
-import { updateCollectionItem } from '@/domain/garage';
+import { galleryMedia, heroMedia, updateCollectionItem } from '@/domain/garage';
 import type { GarageItem } from '@/domain/garage';
 import { createClient } from '@/lib/supabase/client';
 import MediaImage from './MediaImage';
@@ -38,7 +38,9 @@ export default function CarCard({
   const [isFavorite, setIsFavorite] = useState(item.is_favorite);
   const listSubtitle = [item.model, item.variant].filter(Boolean).join(' · ');
   const gridSubtitle = [item.variant, item.series].filter(Boolean).join(' · ');
-  const primary = item.media[0];
+  // F-03b: the AI gallery shot leads when the car has one; the collector's photos follow it.
+  const primary = heroMedia(item);
+  const pictures = galleryMedia(item);
 
   async function handleToggleFavorite(e: MouseEvent) {
     e.preventDefault();
@@ -84,13 +86,13 @@ export default function CarCard({
         </button>
       )}
       <div className="thumb">
-        {item.media.length > 1 ? (
+        {pictures.length > 1 ? (
           // CSS-only swipe carousel (scroll-snap) — no JS needed, works inside the card link.
           <div
             // Keyboard-scrollable (MV-S9-04 axe: scrollable-region-focusable).
             tabIndex={0}
             role="group"
-            aria-label={`${item.media.length} photos`}
+            aria-label={`${pictures.length} pictures`}
             style={{
               display: 'flex',
               width: '100%',
@@ -99,7 +101,7 @@ export default function CarCard({
               scrollSnapType: 'x mandatory',
             }}
           >
-            {item.media.map((m) => (
+            {pictures.map((m) => (
               <div
                 key={m.id}
                 style={{ flex: '0 0 100%', height: '100%', scrollSnapAlign: 'center' }}
@@ -111,8 +113,28 @@ export default function CarCard({
         ) : (
           <MediaImage src={primary?.url} mediaId={primary?.id} alt={item.brand} width={480} />
         )}
-        {item.media.length > 1 && (
-          <span className="thumb-carousel-count">{item.media.length} photos</span>
+        {pictures.length > 1 && (
+          <span className="thumb-carousel-count">{pictures.length} pictures</span>
+        )}
+        {item.render && (
+          <span
+            aria-label="AI enhanced picture"
+            style={{
+              position: 'absolute',
+              left: 6,
+              bottom: 6,
+              fontSize: 9,
+              fontWeight: 700,
+              letterSpacing: 0.4,
+              padding: '2px 6px',
+              borderRadius: 999,
+              background: 'var(--orange)',
+              color: 'var(--btn-text)',
+              boxShadow: '0 1px 4px rgba(0, 0, 0, 0.35)',
+            }}
+          >
+            AI
+          </span>
         )}
       </div>
       <div className="brand-tag">{item.brand}</div>

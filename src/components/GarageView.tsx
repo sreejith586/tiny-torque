@@ -6,6 +6,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import type { GarageItem, GarageSort } from '@/domain/garage';
 import { AddIcon, CameraIcon, FileIcon, FilterIcon, SortIcon } from './icons';
 import CarCard from './CarCard';
+import GarageGallery from './GarageGallery';
 
 const SORT_OPTIONS: { value: GarageSort; label: string }[] = [
   { value: 'newest', label: 'Newest first' },
@@ -18,6 +19,14 @@ type Page = { items: GarageItem[]; nextCursor: string | null };
 type ListingStatus = 'all' | 'for-sale' | 'not-listed';
 
 const VIEW_KEY = 'mini-vault-garage-view';
+// F-03b (D-124): the gallery is the default view; grid and list stay one tap away.
+type GarageViewMode = 'gallery' | 'grid' | 'list';
+const VIEW_ORDER: GarageViewMode[] = ['gallery', 'grid', 'list'];
+const VIEW_LABEL: Record<GarageViewMode, string> = {
+  gallery: 'Gallery',
+  grid: 'Grid',
+  list: 'List',
+};
 const RARITIES = ['common', 'uncommon', 'rare', 'super-rare', 'treasure-hunt', 'chase'];
 const CONDITIONS = ['mint', 'near-mint', 'good', 'played', 'damaged'];
 
@@ -36,7 +45,7 @@ export default function GarageView({
   initialItems: GarageItem[];
   initialCursor?: string | null;
 }) {
-  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [view, setView] = useState<GarageViewMode>('gallery');
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
   const [brand, setBrand] = useState('all');
@@ -99,21 +108,22 @@ export default function GarageView({
     };
   }, [sortPanelOpen, filtersPanelOpen]);
 
-  // Restore the grid/list choice (per-device). Read in an effect, not a lazy initializer, so SSR
-  // and the client's first paint agree ('grid') and only then swap to the stored value — the
+  // Restore the view choice (per-device). Read in an effect, not a lazy initializer, so SSR
+  // and the client's first paint agree ('gallery') and only then swap to the stored value — the
   // hydration-safe pattern; the one-time setState is intentional.
   useEffect(() => {
     try {
       const saved = localStorage.getItem(VIEW_KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (saved === 'grid' || saved === 'list') setView(saved);
+      if (saved === 'gallery' || saved === 'grid' || saved === 'list') setView(saved);
     } catch {
       /* private mode / blocked storage — keep the default */
     }
   }, []);
+  const nextView = VIEW_ORDER[(VIEW_ORDER.indexOf(view) + 1) % VIEW_ORDER.length]!;
   function toggleView() {
     setView((v) => {
-      const next = v === 'grid' ? 'list' : 'grid';
+      const next = VIEW_ORDER[(VIEW_ORDER.indexOf(v) + 1) % VIEW_ORDER.length]!;
       try {
         localStorage.setItem(VIEW_KEY, next);
       } catch {
@@ -383,8 +393,9 @@ export default function GarageView({
           className="btn-secondary"
           style={{ width: 'auto', padding: '10px 12px' }}
           onClick={toggleView}
+          aria-label={`Switch to ${VIEW_LABEL[nextView].toLowerCase()} view`}
         >
-          {view === 'grid' ? 'List' : 'Grid'}
+          {VIEW_LABEL[nextView]}
         </button>
       </div>
 
@@ -392,6 +403,14 @@ export default function GarageView({
         <div className="empty-state">
           <p>{query.isFetching ? 'Loading…' : 'No cars match your search or filters.'}</p>
         </div>
+      ) : view === 'gallery' ? (
+        <GarageGallery
+          items={items}
+          onNearEnd={() => {
+            if (query.hasNextPage && !query.isFetchingNextPage) query.fetchNextPage();
+          }}
+          loadingMore={query.isFetchingNextPage}
+        />
       ) : (
         <div className={view === 'grid' ? 'garage-grid' : 'garage-list'}>
           {items.map((item) => (
@@ -400,8 +419,10 @@ export default function GarageView({
         </div>
       )}
 
-      {/* 0-height so it adds no layout; IntersectionObserver still fires via the 400px rootMargin. */}
-      <div ref={sentinel} aria-hidden style={{ height: 0 }} />
+      {/* 0-height so it adds no layout; IntersectionObserver still fires via the 400px rootMargin.
+          Not in the gallery: its page is short, so a sentinel there would stay in view and pull
+          every page — the gallery asks for more itself as the collector nears the end. */}
+      {view !== 'gallery' && <div ref={sentinel} aria-hidden style={{ height: 0 }} />}
       {query.isFetchingNextPage && (
         <p className="muted" style={{ textAlign: 'center', marginTop: 12 }}>
           Loading more…

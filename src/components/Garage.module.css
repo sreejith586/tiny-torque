@@ -1,0 +1,223 @@
+/* Gallery view of My Garage (F-03b, MV-S11-06, D-124) — the "AI enhanced gallery" stage from
+   Sreejith's mockup: one car large on a lit pedestal, its name, the AI-enhanced / original toggle,
+   and a thumbnail strip to move between cars. Theme tokens only (globals.css is locked), so it
+   themes across all six palettes; the stage itself is always a dark plate, like a real gallery. */
+
+.stage {
+  position: relative;
+  background-image:
+    linear-gradient(160deg, var(--panel) 0%, color-mix(in srgb, var(--panel) 85%, var(--bg)) 100%),
+    linear-gradient(180deg, rgba(201, 201, 201, 1) 0%, var(--orange) 100%);
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow:
+    0 0 18px color-mix(in srgb, var(--orange) 22%, transparent),
+    0 6px 16px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.hero {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      ellipse 85% 55% at 50% 0%,
+      color-mix(in srgb, var(--orange) 28%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--panel) 30%, rgba(0, 0, 0, 1)) 0%,
+      color-mix(in srgb, var(--panel) 10%, rgba(0, 0, 0, 1)) 100%
+    );
+}
+.hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: opacity 0.2s ease;
+}
+.hero:active img {
+  opacity: 0.92;
+}
+
+/* the lit pedestal under the car */
+.pedestal {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 4px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--orange) 55%, transparent),
+    transparent 70%
+  );
+  filter: blur(7px);
+  pointer-events: none;
+}
+
+/* "AI enhanced" / "Original upload" over the picture, top-left */
+.pill {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--btn-text);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, white 10%, var(--orange)) 0%,
+    var(--orange) 60%,
+    color-mix(in srgb, black 15%, var(--orange)) 100%
+  );
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--orange) 45%, transparent),
+    0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.pillPlain {
+  background: rgba(0, 0, 0, 0.55);
+  color: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px 0;
+}
+.caption h3 {
+  font-size: 15px;
+  color: var(--cream);
+  line-height: 1.25;
+  margin: 2px 0 0;
+}
+.count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--muted);
+  padding-top: 2px;
+}
+
+.controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px 12px;
+}
+.controls .toggle {
+  width: auto;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+/* ---------- thumbnail strip ---------- */
+.stripWrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.navBtn {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--cream);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.navBtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.strip {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding: 4px 2px;
+  scrollbar-width: none;
+}
+.strip::-webkit-scrollbar {
+  display: none;
+}
+.thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 84px;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  overflow: hidden;
+  padding: 0;
+  background: var(--panel-alt);
+  scroll-snap-align: center;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.thumb:active {
+  transform: scale(0.96);
+}
+.thumbActive {
+  border-color: var(--orange);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--orange) 50%, transparent);
+}
+.thumbAi {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--orange);
+  color: var(--btn-text);
+}
+
+@media (min-width: 700px) {
+  .stage {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  .stripWrap {
+    max-width: 760px;
+    margin: 12px auto 0;
+  }
+  .thumb {
+    width: 112px;
+  }
+  .caption h3 {
+    font-size: 18px;
+  }
+}

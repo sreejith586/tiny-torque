@@ -1,8 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
+  enhanceItem,
   recordScanAccepted,
+  renderErrorMessage,
   scanErrorMessage,
   scanMedia,
+  RenderLimitError,
+  RenderUnavailableError,
   ScanQuotaError,
   ScanUnavailableError,
 } from './service';
@@ -113,5 +117,62 @@ describe('scan failures the screen must explain (MV-S11-04)', () => {
     } as unknown as Client;
     expect(await recordScanAccepted(c, 'job-1', 3)).toBe(3);
     expect(calls[0]).toEqual(['record_scan_accepted', { p_job: 'job-1', p_count: 3 }]);
+  });
+});
+
+describe('enhanceItem (MV-S11-06, F-03b)', () => {
+  it('returns the new render media id', async () => {
+    const out = await enhanceItem(
+      clientReturning({
+        data: { media_id: 'r-1', job_id: 'job-9', model: 'gemini-2.5-flash-image' },
+      }),
+      'item-1'
+    );
+    expect(out).toEqual({ media_id: 'r-1', job_id: 'job-9', model: 'gemini-2.5-flash-image' });
+  });
+
+  it('throws RenderUnavailableError when the kill switch is off', async () => {
+    const client = clientReturning({ data: { code: 'feature_disabled', error: 'off' } });
+    await expect(enhanceItem(client, 'item-1')).rejects.toBeInstanceOf(RenderUnavailableError);
+  });
+
+  it('throws RenderLimitError when the cap is reached', async () => {
+    const client = clientReturning({ data: { code: 'render_limit', error: 'enough' } });
+    await expect(enhanceItem(client, 'item-1')).rejects.toBeInstanceOf(RenderLimitError);
+  });
+
+  it('reads the code off error.context when supabase-js reports a non-2xx as an error', async () => {
+    const client = {
+      functions: {
+        invoke: async () => ({
+          data: null,
+          error: Object.assign(new Error('non-2xx'), {
+            context: { json: async () => ({ code: 'render_limit', error: 'enough' }) },
+          }),
+        }),
+      },
+    } as unknown as Client;
+    await expect(enhanceItem(client, 'item-1')).rejects.toBeInstanceOf(RenderLimitError);
+  });
+
+  it('never returns without a media id', async () => {
+    await expect(enhanceItem(clientReturning({ data: {} }), 'item-1')).rejects.toThrow(
+      'did not come back'
+    );
+  });
+
+  it('propagates a transport error', async () => {
+    const client = clientReturning({ error: new Error('network down') });
+    await expect(enhanceItem(client, 'item-1')).rejects.toThrow('network down');
+  });
+});
+
+describe('renderErrorMessage', () => {
+  it('maps each failure to copy, never raw text', () => {
+    expect(renderErrorMessage(new RenderUnavailableError())).toMatch(/switched off/);
+    expect(renderErrorMessage(new RenderLimitError())).toMatch(/tomorrow/);
+    expect(renderErrorMessage(new Error('FunctionsFetchError: 502'))).toMatch(
+      /couldn’t create the gallery shot/
+    );
   });
 });
