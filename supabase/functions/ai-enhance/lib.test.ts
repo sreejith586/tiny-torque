@@ -24,6 +24,7 @@ import {
   parseFalImage,
   falNoImageReason,
   estimateFalCostUsd,
+  providerPlan,
 } from './lib.ts';
 
 Deno.test('describeSubject: names the car from whatever fields exist', () => {
@@ -229,3 +230,19 @@ Deno.test('estimateFalCostUsd: flat per image, pro rate for unknown ids', () => 
 Deno.test('estimateRenderCostUsd: Nano Banana 2 meters at its own rate', () => {
   assertEquals(estimateRenderCostUsd(459, 1466, 'gemini-3.1-flash-image-preview'), 0.08819);
 });
+
+Deno.test(
+  'providerPlan: Gemini first with fal as the backup; repeats go cheap first; pins win',
+  () => {
+    const both = { hasGemini: true, hasFal: true };
+    assertEquals(providerPlan({ ...both, priorRendersToday: 0 }), ['gemini', 'fal']);
+    assertEquals(providerPlan({ ...both, priorRendersToday: 1 }), ['fal', 'gemini']);
+    assertEquals(providerPlan({ ...both, priorRendersToday: 0, override: 'fal' }), ['fal']);
+    assertEquals(providerPlan({ ...both, priorRendersToday: 2, override: 'gemini' }), ['gemini']);
+    assertEquals(providerPlan({ hasGemini: true, hasFal: false, priorRendersToday: 3 }), [
+      'gemini',
+    ]);
+    assertEquals(providerPlan({ hasGemini: false, hasFal: true, priorRendersToday: 0 }), ['fal']);
+    assertEquals(providerPlan({ hasGemini: false, hasFal: false, priorRendersToday: 0 }), []);
+  }
+);

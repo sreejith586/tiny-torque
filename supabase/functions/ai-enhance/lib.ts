@@ -4,9 +4,11 @@
 /** Bumped whenever the prompt changes, so a job row says which wording made its picture. */
 export const PROMPT_VERSION = 'v1';
 
-/** Gemini's image model. Flash Image first (Sreejith, 2026-12-16: "let's try Gemini Flash Image,
- *  will see the quality"); the Pro image model is a secret away (`GEMINI_IMAGE_MODEL`). */
-export const DEFAULT_MODEL = 'gemini-2.5-flash-image';
+/** Gemini's image model. Nano Banana 2 (D-117, 2026-12-16): on the same Majorette card it matched
+ *  Pro's composition — pack behind, loose car in front, legible card text — in 7.7 s for ≈ $0.09,
+ *  against Pro's $0.16 (same picture), Flash's $0.04 (left the car sealed; retires Oct 2026) and
+ *  fal Kontext's $0.04 (garbled lettering). `GEMINI_IMAGE_MODEL` still overrides it. */
+export const DEFAULT_MODEL = 'gemini-3.1-flash-image-preview';
 
 export interface RenderSubject {
   brand: string;
@@ -314,4 +316,22 @@ const FAL_PRICING: Record<string, number> = {
 
 export function estimateFalCostUsd(model: string): number {
   return FAL_PRICING[model] ?? 0.04;
+}
+
+/**
+ * Which providers to try, in order (D-117, Sreejith 2026-12-16: "keep fal as a backup — if Nano
+ * Banana fails or if someone tries multiple times"). `IMAGE_PROVIDER` pins one for comparisons;
+ * otherwise a car's first render of the day goes to Gemini and falls back to fal, and a repeat on
+ * the same car goes to the cheap fal first and falls back to Gemini. Only providers with a key.
+ */
+export function providerPlan(opts: {
+  override?: string | null;
+  hasGemini: boolean;
+  hasFal: boolean;
+  priorRendersToday: number;
+}): ImageProvider[] {
+  const pinned = (opts.override ?? '').trim().toLowerCase();
+  if (pinned === 'fal' || pinned === 'gemini') return [pinned];
+  const order: ImageProvider[] = opts.priorRendersToday > 0 ? ['fal', 'gemini'] : ['gemini', 'fal'];
+  return order.filter((p) => (p === 'gemini' ? opts.hasGemini : opts.hasFal));
 }
