@@ -3,6 +3,7 @@
 import type { Client } from '@/lib/supabase/types';
 import * as repo from './repo';
 import {
+  AiProviderError,
   RenderLimitError,
   RenderUnavailableError,
   ScanQuotaError,
@@ -22,15 +23,29 @@ export async function scanMedia(
 
 export const recordScanAccepted = repo.recordScanAccepted;
 
-/** Pure: what the scan screen says for each way a scan can fail. Never raw infrastructure text. */
-export function scanErrorMessage(err: unknown): string {
+/** Outside production (preview, staging, local) the screens append the provider's own reason to
+ *  a failure, so a refusal, quota or balance problem is read off the screen, not the job row. */
+export const SHOW_PROVIDER_DETAIL = process.env.NEXT_PUBLIC_VERCEL_ENV !== 'production';
+
+function withDetail(copy: string, err: unknown, showDetail: boolean): string {
+  if (showDetail && err instanceof AiProviderError && err.detail) return `${copy} (${err.detail})`;
+  return copy;
+}
+
+/** Pure: what the scan screen says for each way a scan can fail. Never raw infrastructure text
+ *  for collectors; the provider's reason follows in brackets where `showDetail` is on. */
+export function scanErrorMessage(err: unknown, showDetail = SHOW_PROVIDER_DETAIL): string {
   if (err instanceof ScanQuotaError) {
     return 'You’ve used your scans for now. Add this car by hand — your scans come back within 30 days.';
   }
   if (err instanceof ScanUnavailableError) {
     return 'Photo scanning is switched off right now. Add the car by hand instead.';
   }
-  return 'We couldn’t scan this photo right now. Please try again in a little while.';
+  return withDetail(
+    'We couldn’t scan this photo right now. Please try again in a little while.',
+    err,
+    showDetail
+  );
 }
 
 /** Ask for an AI gallery shot of one of the caller's cars (F-03b, MV-S11-06, D-124). The
@@ -44,19 +59,25 @@ export async function enhanceItem(
   return repo.invokeAiEnhance(supabase, itemId, mediaId);
 }
 
-/** Pure: what the screen says when a gallery shot cannot be made. Never raw infrastructure text. */
-export function renderErrorMessage(err: unknown): string {
+/** Pure: what the screen says when a gallery shot cannot be made. Never raw infrastructure text
+ *  for collectors; the provider's reason follows in brackets where `showDetail` is on. */
+export function renderErrorMessage(err: unknown, showDetail = SHOW_PROVIDER_DETAIL): string {
   if (err instanceof RenderUnavailableError) {
     return 'AI gallery shots are switched off right now — your own photo stays as the main picture.';
   }
   if (err instanceof RenderLimitError) {
     return 'This car has been enhanced enough for today. Try again tomorrow.';
   }
-  return 'We couldn’t create the gallery shot right now. Your photo stays as the main picture.';
+  return withDetail(
+    'We couldn’t create the gallery shot right now. Your photo stays as the main picture.',
+    err,
+    showDetail
+  );
 }
 
 export type { AiRenderResult, AiScanResult, ScanCandidate, ScanKind };
 export {
+  AiProviderError,
   RenderLimitError,
   RenderUnavailableError,
   ScanQuotaError,

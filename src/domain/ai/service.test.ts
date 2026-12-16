@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  AiProviderError,
   enhanceItem,
   recordScanAccepted,
   renderErrorMessage,
@@ -174,5 +175,30 @@ describe('renderErrorMessage', () => {
     expect(renderErrorMessage(new Error('FunctionsFetchError: 502'))).toMatch(
       /couldn’t create the gallery shot/
     );
+  });
+});
+
+describe('provider detail (2026-12-16: failures must explain themselves off-prod)', () => {
+  it('a function answer with detail becomes AiProviderError', async () => {
+    const client = clientReturning({
+      data: {
+        error: 'The gallery shot could not be made.',
+        detail: 'image request failed (403): Exhausted balance',
+      },
+    });
+    await expect(enhanceItem(client, 'item-1')).rejects.toBeInstanceOf(AiProviderError);
+    await expect(scanMedia(client, 'm1')).rejects.toMatchObject({
+      detail: expect.stringContaining('403'),
+    });
+  });
+
+  it('the copy carries the reason only where showDetail is on', () => {
+    const err = new AiProviderError('nope', 'model did not call record_cars (stop_reason=refusal)');
+    expect(scanErrorMessage(err, true)).toMatch(
+      /\(model did not call record_cars \(stop_reason=refusal\)\)$/
+    );
+    expect(scanErrorMessage(err, false)).not.toMatch(/refusal/);
+    expect(renderErrorMessage(err, true)).toMatch(/refusal/);
+    expect(renderErrorMessage(err, false)).toMatch(/Your photo stays as the main picture\.$/);
   });
 });

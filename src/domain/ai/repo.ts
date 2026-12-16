@@ -1,6 +1,7 @@
 // The ONLY file in this module that talks to Supabase (D-007).
 import type { Client } from '@/lib/supabase/types';
 import {
+  AiProviderError,
   RenderLimitError,
   RenderUnavailableError,
   ScanQuotaError,
@@ -52,6 +53,9 @@ export async function invokeAiScan(
   }
   if (payload?.code === 'feature_disabled') {
     throw new ScanUnavailableError(String(payload.error ?? ''));
+  }
+  if (payload?.error && typeof payload.detail === 'string') {
+    throw new AiProviderError(String(payload.error), payload.detail);
   }
   if (error) throw error;
   if (payload?.error) throw new Error(String(payload.error));
@@ -117,6 +121,9 @@ export async function invokeAiEnhance(
   }
   if (payload?.code === 'render_limit') {
     throw new RenderLimitError(String(payload.error ?? ''));
+  }
+  if (payload?.error && typeof payload.detail === 'string') {
+    throw new AiProviderError(String(payload.error), payload.detail);
   }
   if (error && !payload?.media_id) throw error;
   if (payload?.error) throw new Error(String(payload.error));

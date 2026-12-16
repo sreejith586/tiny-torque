@@ -22,6 +22,8 @@ import { z } from 'https://esm.sh/zod@3.23.8';
 import {
   SCAN_TOOL,
   SYSTEM_PROMPT_V2,
+  RETRY_NUDGE,
+  describeNoToolAnswer,
   parseToolUse,
   estimateCostUsd,
   isFlagEnabled,
@@ -167,7 +169,9 @@ serve(async (req: Request) => {
                 { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
                 {
                   type: 'text',
-                  text: 'Identify every diecast car in this photo and record them with the record_cars tool.',
+                  text:
+                    'Identify every diecast car in this photo and record them with the record_cars tool.' +
+                    (attempt > 0 ? RETRY_NUDGE : ''),
                 },
               ],
             },
@@ -185,8 +189,8 @@ serve(async (req: Request) => {
           output_tokens: data.usage.output_tokens ?? 0,
         };
       }
-      candidates = parseToolUse(data); // null -> model answered in prose -> retry once
-      if (candidates === null) lastError = 'model did not call record_cars';
+      candidates = parseToolUse(data); // null -> model answered in prose -> retry once, nudged
+      if (candidates === null) lastError = describeNoToolAnswer(data);
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
     }
@@ -226,7 +230,15 @@ serve(async (req: Request) => {
       latency_ms,
       error: lastError.slice(0, 500),
     });
-    return json({ error: 'The scan could not be completed. Please try another photo.' }, 502);
+    // `detail` is the provider's own reason; the app shows it outside production so a failing
+    // scan is diagnosable from the screen, not only from the job row.
+    return json(
+      {
+        error: 'The scan could not be completed. Please try another photo.',
+        detail: lastError.slice(0, 300),
+      },
+      502
+    );
   }
 
   const { data: job } = await admin

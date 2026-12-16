@@ -289,7 +289,15 @@ serve(async (req: Request) => {
     await admin
       .from('ai_render_jobs')
       .insert({ ...meter, status: 'failed', error: lastError.slice(0, 500) });
-    return json({ error: 'The gallery shot could not be made. Please try again later.' }, 502);
+    // `detail` is the provider's own reason (a 429 from Gemini, an exhausted fal balance…); the
+    // app shows it outside production so a failing render is diagnosable from the screen.
+    return json(
+      {
+        error: 'The gallery shot could not be made. Please try again later.',
+        detail: lastError.slice(0, 300),
+      },
+      502
+    );
   }
 
   // ---------- 8. store it: object + media row ----------
