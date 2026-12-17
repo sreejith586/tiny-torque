@@ -70,7 +70,8 @@ export default function GarageGallery({
         <Link
           href={`/garage/${item.id}`}
           className={styles.hero}
-          aria-label={`Open ${item.brand} ${item.model ?? ''}`}
+          // named by its content (the photo's alt + the pill): an aria-label that omits the visible
+          // "AI enhanced" text fails axe's label-content-name-mismatch (staging smoke, 2026-12-16)
         >
           <MediaImage
             src={showing?.url}
@@ -176,10 +177,13 @@ export default function GarageGallery({
                 type="button"
                 role="option"
                 aria-selected={i === index}
-                aria-label={`${it.brand} ${it.model ?? ''}`.trim()}
                 className={`${styles.thumb} ${i === index ? styles.thumbActive : ''}`}
                 onClick={() => select(i)}
               >
+                {/* named by content: a visually-hidden car name + whatever is visible (the
+                    No-Photo placeholder text, the "AI" badge) — an aria-label that omits visible
+                    text fails axe's label-content-name-mismatch */}
+                <span className="sr-only">{`${it.brand} ${it.model ?? ''}`.trim()}</span>
                 <MediaImage src={thumb?.url} mediaId={thumb?.id} alt="" width={240} />
                 {it.render && <span className={styles.thumbAi}>AI</span>}
               </button>

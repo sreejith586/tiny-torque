@@ -9,6 +9,8 @@ export const questRuleSchema = z
     kind: z.enum(QUEST_RULE_KINDS).default('event_count'),
     event: z.string().min(1).max(80),
     threshold: z.number().int().positive().max(10_000),
+    /** Story rules (W13): only events whose payload CONTAINS this object count (jsonb `@>`). */
+    filter: z.record(z.string(), z.unknown()).optional(),
   })
   .passthrough();
 export type QuestRule = z.infer<typeof questRuleSchema>;
