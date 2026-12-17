@@ -1,3 +1,4 @@
+import { carSpecFor } from '@/components/world/drive/carSpec';
 import type { ProfileRow, CountryRow, PublicProfileRow } from '@/types/database';
 import type { GarageItem } from '@/domain/garage';
 import type { Badge } from '@/domain/gamification/types';
@@ -6,6 +7,12 @@ import type { InboxGroup } from '@/domain/deals';
 import type { NotificationRow } from '@/domain/notifications';
 import type { TokenPackRow, TokenLedgerRow } from '@/domain/tokens';
 import type { QuestBoard, QuestStatus, SeasonRow, SeasonTrackView } from '@/domain/quests';
+import {
+  buildStory,
+  STORY_PERIOD_START,
+  type StoryQuestDef,
+  type StoryResult,
+} from '@/domain/quests';
 import type { DealMessageRow } from '@/domain/messaging';
 import type { ClubDetail, ClubListItem, ClubRow } from '@/domain/clubs';
 import {
@@ -63,6 +70,14 @@ const PHOTO =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#b45309"/><rect x="70" y="150" width="260" height="70" rx="18" fill="#fde68a"/><circle cx="130" cy="228" r="26" fill="#1f2937"/><circle cx="270" cy="228" r="26" fill="#1f2937"/></svg>'
   );
 
+// The AI gallery shot (F-03b): a dark studio plate with the same car on a pedestal, so the
+// gallery view, the badge and the original/enhanced toggle all render without a model call.
+const RENDER =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><radialGradient id="g" cx="50%" cy="20%" r="70%"><stop offset="0" stop-color="#3a2a12"/><stop offset="1" stop-color="#0b0a09"/></radialGradient></defs><rect width="400" height="300" fill="url(#g)"/><ellipse cx="200" cy="248" rx="150" ry="22" fill="#1c1a17"/><ellipse cx="200" cy="244" rx="150" ry="18" fill="#2a2622"/><rect x="80" y="160" width="240" height="64" rx="18" fill="#1d4ed8"/><rect x="120" y="138" width="130" height="40" rx="14" fill="#60a5fa"/><circle cx="135" cy="228" r="24" fill="#0f172a"/><circle cx="265" cy="228" r="24" fill="#0f172a"/><circle cx="135" cy="228" r="9" fill="#94a3b8"/><circle cx="265" cy="228" r="9" fill="#94a3b8"/></svg>'
+  );
+
 const base = {
   owner_id: OWNER,
   created_at: '2026-09-01T08:00:00.000Z',
@@ -93,6 +108,8 @@ const base = {
   search: null as string | null,
   // media for display (DisplayMedia[]) — data-URL previews so the harness renders photos
   media: [] as { id: string; url?: string | null }[],
+  // the AI gallery shot (item_render) — only the first fixture has one
+  render: null as { id: string; url?: string | null } | null,
 };
 
 export const FIXTURE_ITEMS: GarageItem[] = [
@@ -116,6 +133,7 @@ export const FIXTURE_ITEMS: GarageItem[] = [
       { id: 'fix-1a', url: PHOTO },
       { id: 'fix-1b', url: PHOTO },
     ],
+    render: { id: 'fix-1r', url: RENDER },
   },
   {
     ...base,
@@ -734,6 +752,15 @@ export const FIXTURE_WORLD_VISITORS: RecentVisitor[] = [
   { visitorId: VISITOR_B, handle: 'blr_castings', displayName: 'Meera', visitedOn: '2026-11-01' },
 ];
 
+/** W16-08: the other collector the drive harness simulates on the streets (`?ghost=1`) — Rafiq
+ *  in his Supra, driving the story's places in a loop so he passes the viewer's garage. */
+export const FIXTURE_GHOST_COLLECTOR = {
+  handle: 'diecast_dxb',
+  name: 'Rafiq',
+  car: 'Toyota Supra',
+  ...carSpecFor('Tomica', 'Toyota Supra'),
+} as const;
+
 export const FIXTURE_WORLD_OPEN: WorldOpenGarageRow[] = [
   {
     user_id: VISITOR_A,
@@ -1117,7 +1144,9 @@ export function fixtureMeetupDetail(
       status === 'ended'
         ? {
             ...meetup,
-            ended_at: '2026-11-21T20:00:00.000Z',
+            // two hours ago: the photo wall stays open for a day after the end (W07), so the
+            // harness must not age out of it as the calendar moves on
+            ended_at: new Date(Date.now() - 2 * 3600_000).toISOString(),
             best_in_show_id: 'sc-4',
             best_in_show_votes: 3,
             club_id: FIXTURE_CLUB_ID,
@@ -1492,3 +1521,141 @@ export function fixtureClubDetail(slug: string, seat: 'owner' | 'member' | 'visi
 export const FIXTURE_STAFF_CLUBS = [
   { id: FIXTURE_CLUB_ID, slug: 'jdm_club', name: 'JDM Collectors' },
 ];
+
+// ---- W13: story chapters + the drive map (MV-W13-02/03/04, F-29) ----
+/** Chapter 1 as 0019b seeds it (keys, rules, rewards) — the harness story: steps 1–3 done, step
+ *  4 at 2/3, the rest untouched. Built through the real `buildStory`, so the panel and the HUD
+ *  render exactly what the service would hand them. */
+const STORY_DEFS: StoryQuestDef[] = [
+  [
+    'ch1_first_car',
+    1,
+    'Roll into town',
+    'Log the car you’ll drive — scan it or add it by hand.',
+    'item.created',
+    1,
+    20,
+    2,
+  ],
+  [
+    'ch1_claim_shed',
+    2,
+    'Claim your Shed',
+    'Drive to your plot. Every collector starts in a shed.',
+    'world.garage_created',
+    1,
+    15,
+    2,
+  ],
+  [
+    'ch1_park_featured',
+    3,
+    'Park your featured car',
+    'Put a car on the stand in your garage editor.',
+    'world.layout_saved',
+    1,
+    15,
+    2,
+  ],
+  [
+    'ch1_neighbours',
+    4,
+    'Meet the neighbours',
+    'Drive to three open garages and look around.',
+    'world.visited',
+    3,
+    25,
+    3,
+  ],
+  [
+    'ch1_kudos',
+    5,
+    'Rev an engine',
+    'Give kudos to a garage you like.',
+    'world.kudos_given',
+    1,
+    10,
+    2,
+  ],
+  [
+    'ch1_guestbook',
+    6,
+    'Leave a note',
+    'Sign someone’s guestbook.',
+    'world.guestbook_posted',
+    1,
+    10,
+    2,
+  ],
+  [
+    'ch1_clubhouse',
+    7,
+    'Clubhouse night',
+    'Drive to the clubhouse and say you’re going to a meetup.',
+    'meetup.rsvp',
+    1,
+    25,
+    3,
+  ],
+  [
+    'ch1_upgrade',
+    8,
+    'Make it a Garage',
+    'Spend what you’ve earned on level 2.',
+    'world.level_up',
+    1,
+    40,
+    3,
+  ],
+  [
+    'ch1_complete',
+    9,
+    'Chapter 1 complete',
+    'You live here now. The Newcomer plate is yours.',
+    'quest.completed',
+    8,
+    50,
+    5,
+  ],
+].map(([key, step, title, description, event, threshold, reward_xp, reward_credits]) => ({
+  key: key as string,
+  chapter: 1,
+  step: step as number,
+  title: title as string,
+  description: description as string,
+  rule:
+    event === 'quest.completed'
+      ? {
+          kind: 'event_count' as const,
+          event: event as string,
+          threshold: threshold as number,
+          filter: { chapter: 1, final: false },
+        }
+      : { kind: 'event_count' as const, event: event as string, threshold: threshold as number },
+  reward_xp: reward_xp as number,
+  reward_credits: reward_credits as number,
+  reward_item_id: event === 'quest.completed' ? WI(9) : null,
+  active: true,
+}));
+
+const storyDone = (key: string, progress = 1) => ({
+  quest_key: key,
+  period_start: STORY_PERIOD_START,
+  progress,
+  completed_at: '2026-11-20T09:00:00.000Z',
+});
+
+export const FIXTURE_STORY: StoryResult = {
+  ...buildStory(STORY_DEFS, [
+    storyDone('ch1_first_car'),
+    storyDone('ch1_claim_shed'),
+    storyDone('ch1_park_featured'),
+    {
+      quest_key: 'ch1_neighbours',
+      period_start: STORY_PERIOD_START,
+      progress: 2,
+      completed_at: null,
+    },
+  ]),
+  newlyCompleted: 0,
+};

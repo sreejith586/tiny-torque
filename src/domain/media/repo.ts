@@ -203,16 +203,19 @@ export async function getById(
   return data;
 }
 
+/** One batched read for many entities; `kind` may be a list (the garage reads `item` photos and
+ *  `item_render` gallery shots together, F-03b). */
 export async function listForEntities(
   supabase: Client,
-  kind: MediaRow['kind'],
+  kind: MediaRow['kind'] | MediaRow['kind'][],
   entityIds: string[]
 ): Promise<MediaRow[]> {
   if (entityIds.length === 0) return [];
+  const kinds = Array.isArray(kind) ? kind : [kind];
   const { data, error } = await supabase
     .from('media')
     .select('*')
-    .eq('kind', kind)
+    .in('kind', kinds)
     .in('entity_id', entityIds)
     .in('status', ['uploading', 'ready'])
     .order('sort_order', { ascending: true })

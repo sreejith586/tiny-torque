@@ -239,3 +239,64 @@ export function WorldIcon(props: IconProps) {
     </Base>
   );
 }
+
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <polyline points="15 18 9 12 15 6" />
+    </Base>
+  );
+}
+
+// Four-point sparkle on the "AI enhanced" pill (F-03b gallery mockup, D-124).
+export function SparkleIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+      <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" />
+    </Base>
+  );
+}
+
+// Turn-by-turn arrows for the drive HUD (W16). Not in the mockup (it has no navigation): drawn in
+// Base's stroke style so they sit with the rest of the set. `turn` rotates the straight arrow;
+// the U-turn and the arrival pin are their own paths.
+export function TurnIcon({
+  turn,
+  ...rest
+}: IconProps & {
+  turn: 'straight' | 'left' | 'right' | 'slight-left' | 'slight-right' | 'uturn' | 'arrive';
+}) {
+  if (turn === 'uturn')
+    return (
+      <Base {...rest}>
+        <path d="M16 20V9a4 4 0 0 0-8 0v5" />
+        <polyline points="4 11 8 15 12 11" />
+      </Base>
+    );
+  if (turn === 'arrive')
+    return (
+      <Base {...rest}>
+        <path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z" />
+        <circle cx="12" cy="10" r="2" />
+      </Base>
+    );
+  const deg =
+    turn === 'left'
+      ? -90
+      : turn === 'right'
+        ? 90
+        : turn === 'slight-left'
+          ? -45
+          : turn === 'slight-right'
+            ? 45
+            : 0;
+  return (
+    <Base {...rest}>
+      <g transform={`rotate(${deg} 12 12)`}>
+        <line x1="12" y1="20" x2="12" y2="5" />
+        <polyline points="6 11 12 5 18 11" />
+      </g>
+    </Base>
+  );
+}

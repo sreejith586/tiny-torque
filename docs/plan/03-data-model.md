@@ -69,8 +69,8 @@ Policies unchanged in spirit (public read if `is_public`, owner CRUD) but filter
 
 ### 2.5 `media` (new) — ADR-08
 
-`id, owner_id fk profiles, kind enum item/avatar/banner/listing/chat, entity_id uuid, bucket text, path text unique, width int, height int, bytes int, sort_order int, status enum uploading/ready/flagged/removed, created_at`
-Policies: owner CRUD; anyone can select rows whose parent is public (via SQL function `media_is_public(id)`); admin all. Storage policies mirror by key prefix.
+`id, owner_id fk profiles, kind enum item/avatar/banner/listing/chat (+ meetup_photo 0015b, + item_render 0018), entity_id uuid, bucket text, path text unique, width int, height int, bytes int, sort_order int, status enum uploading/ready/flagged/removed, created_at`
+Policies: owner CRUD; anyone can select rows whose parent is public (via SQL function `media_is_public(id)` — `item` and `item_render` rows of a public item, D-116); admin all. Storage policies mirror by key prefix.
 
 ### 2.6 `marketplace_listings` (modify heavily → effectively v2)
 
@@ -256,9 +256,21 @@ One row per UTC week (Monday), last 52 weeks: `week_start date`, cohort columns 
 
 `user_id uuid pk` (the auth user id — deliberately no FK to `profiles`: the redemption happens before the profile exists), `code → invites`, `cohort text`, `redeemed_at`. One row per collector, ever; written only by `redeem_invite()`; RLS: own row + admins. Backfilled from `invite.redeemed` events. `profiles` gains BEFORE INSERT `profiles_require_invite` (an API insert needs a redemption while `invite_only` is active for that user) and AFTER INSERT `profiles_emit_invite_redeemed` (logs `invite.redeemed` once the actor exists).
 
+### 2.55 `ai_render_jobs` (new) + media kind `item_render` — F-03b, 0018, D-116
+
+`id, user_id → profiles, item_id → collection_items (cascade), source_media_id → media null, output_media_id → media null, status scan_status (queued/running/done/failed), provider text default 'gemini', model text, prompt_version text, input_tokens int, output_tokens int, cost_usd numeric(8,5), latency_ms int, error text, created_at`. Indexes `(user_id, created_at desc)`, `(item_id, created_at desc)`. Owner + admin read; **no write policies** — the `ai-enhance` Edge Function (service role) is the only writer. Trigger `ai_render_jobs_emit_event` logs `render.completed` (`{job_id, media_id, model, cost_usd}`) or `render.failed` (`{job_id, model, error}`) on `entity = item`. The render itself is a `media` row of kind `item_render` (`entity_id` = the item, bucket `item-media`, key `<uid>/<item>/renders/<media>.<ext>`, `status = ready`); `media_is_public()` and the public `item-media` storage policy treat it like an `item` photo, and `emit_item_photo_added_event` ignores it (a render is not a photo, no XP). Flag `ai_enhance` seeded OFF.
+
 ### 2.40 Later World tables (planned, per sprint — see 07 §7 for columns)
 
 ~~0015 `clubs_meetups` (W06)~~ — landed as §2.43–§2.47 (`check_in_meetup()` and the in-person columns stay in 0017). 0016 `races` (W08): `race_stats_versions`, `races`, `race_entries`, `race_results` (immutable), `enter_race()`, `lock_race()`. 0017 `meetups_irl` (W10): `venue_private`, `check_in_meetup()`. 0018 `world_ops` (W11): leaderboard views, cost-guard tables.
+
+### 2.56 Story quests (modify `quests`) — F-29, 0019a / 0019b
+
+- `quest_cadence` + `story` (own migration file: a new enum value cannot be used in the transaction that adds it).
+- `quests.chapter integer`, `quests.step integer` — both set iff `cadence = story` (check), unique `(chapter, step)` among story rows; `rule.filter` optional jsonb object (`@>` on `domain_events.payload`).
+- `quest_progress` story rows use `period_start = 2026-01-05` (the quest epoch; `quest_period_end('story', …) = 2099-01-01`).
+- Functions: `world_story_evaluate(user, at)` (definer, internal), `world_story_sync()` (authenticated, self), `world_earn_consumer` (+ story events, GUC save / restore), `current_quests()` (excludes story), `quest_progress_value` / `quest_completed_at` (+ filter), `world_quest_complete` (+ chapter / step / final in the event), `replay_quest_progress` (skips story rows).
+- Seed: Chapter 1 (`ch1_*`, 9 rows), `world_items.plate_newcomer` (signage, earned-only), flag `world_story` OFF.
 
 ## 3. Functions / triggers / jobs
 
@@ -353,6 +365,7 @@ File names follow the Supabase CLI convention `<YYYYMMDDHHMMSS>_<name>.sql` (req
 | 0016a     | `20261112101000_pilot_kpis_admin.sql` — `pilot_kpis_weekly`, `admin_pilot_kpis`, `refresh_pilot_kpis` (+ pg_cron `pilot_kpis_refresh`), `admin_overview`, `notification_type.feedback_received` + `notify_admins_on_feedback`, `analytics_cursors` + `claim_analytics_events`                                                                                                                                                                                                                                       |
 | 0016b     | `20261112102000_load_hotspot_indexes.sql` — three partial keyset indexes for the market browse (MV-S10-06, `docs/load-test.md`), drops the duplicate `marketplace_listings_seller_status_idx`                                                                                                                                                                                                                                                                                                                       |
 | 0017      | `20261113200000_invite_gate.sql` — `invite_redemptions` (+ backfill), idempotent / case-insensitive `redeem_invite`, `profiles_require_invite`, `profiles_emit_invite_redeemed`                                                                                                                                                                                                                                                                                                                                     |
+| 0018      | `20261216120000_ai_enhance.sql` — media kind `item_render`, `ai_render_jobs` + RLS + `emit_render_job_event` trigger, `media_is_public()` / public `item-media` storage policy extended to renders, flag `ai_enhance` seeded OFF (MV-S11-06, D-116); pgTAP `0036_s11_ai_enhance.sql`                                                                                                                                                                                                                                |
 | 0017a     | `20261113201000_scan_metering.sql` — `scan.completed` trigger on `ai_scan_jobs`, `record_scan_accepted()`                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 0012      | `20261020071121_world_core.sql` — world_levels (seed), world_garages, world_items, world_inventory, token_ledger.source + reasons, profiles 18+/terms, eight `world*` flags OFF                                                                                                                                                                                                                                                                                                                                     | W01      |
 | 0013      | `20261020071122_world_rpcs.sql` — ensure_world_garage, buy_world_level, buy_world_item                                                                                                                                                                                                                                                                                                                                                                                                                              | W01      |

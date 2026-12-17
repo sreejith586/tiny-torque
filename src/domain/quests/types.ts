@@ -12,7 +12,11 @@ export type QuestCadence = Enums<'quest_cadence'>;
 /** One row of the `current_quests()` RPC: a quest on offer plus its period bounds. */
 export type CurrentQuestRow = Database['public']['Functions']['current_quests']['Returns'][number];
 
-export const QUEST_CADENCES = ['daily', 'weekly'] as const satisfies readonly QuestCadence[];
+export const QUEST_CADENCES = [
+  'daily',
+  'weekly',
+  'story',
+] as const satisfies readonly QuestCadence[];
 
 /** A quest as the panel shows it: definition + the caller's progress in the current period. */
 export interface QuestStatus {

@@ -6,7 +6,14 @@ import { createClient } from '@/lib/supabase/client';
 import { addCollectionItems } from '@/domain/garage';
 import { removeMedia, uploadItemMedia, uploadScanMedia } from '@/domain/media';
 import { compressImage } from '@/lib/image';
-import { recordScanAccepted, scanErrorMessage, scanMedia, type ScanCandidate } from '@/domain/ai';
+import {
+  enhanceItem,
+  recordScanAccepted,
+  RenderUnavailableError,
+  scanErrorMessage,
+  scanMedia,
+  type ScanCandidate,
+} from '@/domain/ai';
 import { CameraIcon } from '@/components/icons';
 
 // Editable review row: a scan candidate plus an "include" checkbox and the
@@ -37,6 +44,10 @@ export default function BatchScanPage() {
   // The metered scan job behind the current review list (MV-S11-04) — told how many of its
   // candidates were saved, for the scan-share / acceptance KPIs.
   const [scanJobId, setScanJobId] = useState<string | null>(null);
+  // F-03b (MV-S11-06): after the cars are saved, each gets an AI gallery shot made from the scan
+  // photo — a few seconds each, so the screen counts them and lets the collector skip ahead.
+  const [enhancing, setEnhancing] = useState<{ done: number; total: number } | null>(null);
+  const skipEnhancing = useRef(false);
 
   function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -130,16 +141,38 @@ export default function BatchScanPage() {
 
       // The same source photo backs every car detected in it — compress once, attach a media
       // row (its own storage object) to each created item (D-010).
+      const uploads: Array<{ itemId: string; mediaId: string }> = [];
       if (photoFile && items.length > 0) {
         const blob = await compressImage(photoFile);
         for (const item of items) {
-          await uploadItemMedia(supabase, userId, item.id, blob, { bytes: blob.size });
+          const media = await uploadItemMedia(supabase, userId, item.id, blob, {
+            bytes: blob.size,
+          });
+          uploads.push({ itemId: item.id, mediaId: media.id });
         }
       }
 
       // Best-effort: a failed KPI write must not undo a successful save.
       if (scanJobId && items.length > 0) {
         await recordScanAccepted(supabase, scanJobId, items.length).catch(() => {});
+      }
+
+      // F-03b: the AI gallery shot for each saved car, one at a time (the function meters and
+      // caps them). Best-effort — a failure leaves the collector's own photo as the main picture,
+      // and the item page can ask again. Stops at the first "switched off" answer so a dark flag
+      // costs one round-trip, not one per car.
+      if (uploads.length > 0) {
+        setEnhancing({ done: 0, total: uploads.length });
+        for (const [i, u] of uploads.entries()) {
+          if (skipEnhancing.current) break;
+          try {
+            await enhanceItem(supabase, u.itemId, u.mediaId);
+          } catch (err) {
+            if (err instanceof RenderUnavailableError) break;
+            console.warn('Gallery shot skipped:', err);
+          }
+          setEnhancing({ done: i + 1, total: uploads.length });
+        }
       }
 
       router.push('/garage');
@@ -324,9 +357,35 @@ export default function BatchScanPage() {
             onClick={handleSaveAll}
           >
             {saving
-              ? 'Saving…'
+              ? enhancing
+                ? `Creating gallery shot ${Math.min(enhancing.done + 1, enhancing.total)} of ${enhancing.total}…`
+                : 'Saving…'
               : `Add ${includedCount} ${includedCount === 1 ? 'car' : 'cars'} to garage`}
           </button>
+          {saving && enhancing && (
+            <p className="muted" style={{ fontSize: 12, marginTop: 8, textAlign: 'center' }}>
+              Your cars are saved. Each gallery shot takes a few seconds —{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  skipEnhancing.current = true;
+                  router.push('/garage');
+                }}
+                style={{
+                  background: 'none',
+                  border: 0,
+                  padding: 0,
+                  color: 'var(--orange)',
+                  font: 'inherit',
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                }}
+              >
+                skip to my garage
+              </button>
+              .
+            </p>
+          )}
         </div>
       )}
     </main>
