@@ -40,8 +40,16 @@ export default function GarageGallery({
 
   // Keep the active thumbnail in view and ask for the next page a few cars before the end.
   useEffect(() => {
-    const el = stripRef.current?.children[index] as HTMLElement | undefined;
-    el?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    // Scrolls the strip only: scrollIntoView also moved the page, hiding the search bar on open.
+    const strip = stripRef.current;
+    const el = strip?.children[index] as HTMLElement | undefined;
+    if (strip && el) {
+      const delta = el.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+      strip.scrollBy({
+        left: delta - (strip.clientWidth - el.clientWidth) / 2,
+        behavior: 'smooth',
+      });
+    }
     if (onNearEnd && items.length > 0 && index >= items.length - 4) onNearEnd();
   }, [index, items.length, onNearEnd]);
 

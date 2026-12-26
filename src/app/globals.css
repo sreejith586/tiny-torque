@@ -519,6 +519,16 @@ label {
   margin-bottom: 12px;
 }
 
+/* Same 40px height as the icon buttons beside it. */
+.garage-toolbar input[type='search'] {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  background: var(--panel);
+  padding: 0 12px;
+  border-radius: 6px;
+}
+
 .garage-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1004,6 +1014,12 @@ label {
 }
 
 .filter-dropdown-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  font-family: inherit;
   padding: 8px 10px;
   font-size: 13px;
   border-radius: 6px;
