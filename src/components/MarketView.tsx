@@ -4,18 +4,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { createClient } from '@/lib/supabase/client';
 import { favoriteListing, unfavoriteListing, type Listing } from '@/domain/marketplace';
-import { FilterIcon, MarketIcon } from './icons';
+import { FilterIcon, GridIcon, ListIcon, MarketIcon, PinIcon } from './icons';
 import ListingCard from './ListingCard';
 import styles from './Market.module.css';
 
 type Page = { items: Listing[]; nextCursor: string | null };
 type SellerType = 'all' | 'shop' | 'individual';
+type Panel = 'location' | 'seller' | 'filters';
 
 const CONDITIONS = ['mint', 'near-mint', 'good', 'played', 'damaged'];
 const SELLER_TYPE_OPTIONS: { value: SellerType; label: string }[] = [
   { value: 'all', label: 'All sellers' },
   { value: 'shop', label: 'Shops only' },
   { value: 'individual', label: 'Collectors only' },
+];
+const LOCATION_OPTIONS = [
+  { all: false, label: 'My country' },
+  { all: true, label: 'All countries' },
 ];
 // Type-filter chips, matching garage-log-147.html's market screen.
 const CHIPS = ['All', 'For Sale', 'Exchange', 'New', 'Favorites', 'Trending'] as const;
@@ -53,33 +58,24 @@ export default function MarketView({
   const [condition, setCondition] = useState('all');
   const [sellerType, setSellerType] = useState<SellerType>('all');
   const [allCountries, setAllCountries] = useState(false);
-  const [brandPanelOpen, setBrandPanelOpen] = useState(false);
-  const [sellerTypePanelOpen, setSellerTypePanelOpen] = useState(false);
-  const brandPanelRef = useRef<HTMLDivElement | null>(null);
-  const sellerTypePanelRef = useRef<HTMLDivElement | null>(null);
+  // One dropdown at a time; the ref sits on whichever one is open.
+  const [openPanel, setOpenPanel] = useState<Panel | null>(null);
+  const openPanelRef = useRef<HTMLDivElement | null>(null);
+  const togglePanel = (p: Panel) => setOpenPanel((cur) => (cur === p ? null : p));
 
   useEffect(() => {
-    if (!brandPanelOpen && !sellerTypePanelOpen) return;
+    if (!openPanel) return;
     function onOutsideClick(e: MouseEvent) {
-      if (brandPanelOpen && !brandPanelRef.current?.contains(e.target as Node)) {
-        setBrandPanelOpen(false);
-      }
-      if (sellerTypePanelOpen && !sellerTypePanelRef.current?.contains(e.target as Node)) {
-        setSellerTypePanelOpen(false);
-      }
+      const target = e.target as Node;
+      // "Clear filters" unmounts itself on click; a detached target isn't an outside click
+      if (target.isConnected && !openPanelRef.current?.contains(target)) setOpenPanel(null);
     }
     // MV-S9-04: Escape closes the open dropdown and hands focus back to its trigger button.
     function onKey(e: KeyboardEvent) {
       if (e.key !== 'Escape') return;
       e.preventDefault();
-      if (brandPanelOpen) {
-        setBrandPanelOpen(false);
-        brandPanelRef.current?.querySelector('button')?.focus();
-      }
-      if (sellerTypePanelOpen) {
-        setSellerTypePanelOpen(false);
-        sellerTypePanelRef.current?.querySelector('button')?.focus();
-      }
+      openPanelRef.current?.querySelector('button')?.focus();
+      setOpenPanel(null);
     }
     document.addEventListener('click', onOutsideClick);
     document.addEventListener('keydown', onKey);
@@ -87,7 +83,7 @@ export default function MarketView({
       document.removeEventListener('click', onOutsideClick);
       document.removeEventListener('keydown', onKey);
     };
-  }, [brandPanelOpen, sellerTypePanelOpen]);
+  }, [openPanel]);
   const [favoriteIds, setFavoriteIds] = useState(() => new Set(initialFavoriteIds));
 
   function handleToggleFavorite(listingId: string, next: boolean) {
@@ -174,126 +170,161 @@ export default function MarketView({
   }, [onIntersect]);
 
   const chips = CHIPS.filter((c) => c !== 'Favorites' || signedIn);
+  const hasFilters = brand !== 'all' || condition !== 'all';
+  const nextView = view === 'grid' ? 'list' : 'grid';
+  // Signed out there is no home country, so browse already covers all of them.
+  const showLocation = signedIn || harness;
 
   return (
     <div>
-      <div className={styles.searchBar}>
-        <input
-          type="search"
-          aria-label="Search listings"
-          placeholder="Search listings…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <button
-          type="button"
-          className={`btn-secondary ${styles.viewToggle}`}
-          onClick={() => setView((v) => (v === 'grid' ? 'list' : 'grid'))}
-        >
-          {view === 'grid' ? 'List' : 'Grid'}
-        </button>
-      </div>
-
-      <div className={styles.filterRow}>
-        {chips.map((c) => (
-          <button
-            key={c}
-            type="button"
-            className={`${styles.filterChip} ${chip === c ? styles.active : ''}`}
-            onClick={() => setChip(c)}
-          >
-            {c}
-          </button>
-        ))}
-      </div>
-
-      <div className={styles.selectRow}>
-        <select
-          aria-label="Condition"
-          value={condition}
-          onChange={(e) => setCondition(e.target.value)}
-        >
-          <option value="all">Any condition</option>
-          {CONDITIONS.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <div className="filter-icon-wrap" ref={sellerTypePanelRef}>
-          <button
-            type="button"
-            className={`filter-icon-btn ${sellerType !== 'all' ? 'has-filter' : ''}`}
-            onClick={() => setSellerTypePanelOpen((v) => !v)}
-            aria-label="Filter by seller type"
-          >
-            <MarketIcon size={16} />
-            {sellerType !== 'all' && <span className="filter-dot" />}
-          </button>
-          {sellerTypePanelOpen && (
-            <div className="filter-dropdown">
-              {SELLER_TYPE_OPTIONS.map((o) => (
-                <div
-                  key={o.value}
-                  className={`filter-dropdown-item ${sellerType === o.value ? 'active' : ''}`}
-                  onClick={() => {
-                    setSellerType(o.value);
-                    setSellerTypePanelOpen(false);
-                  }}
-                >
-                  {o.label}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="filter-icon-wrap" ref={brandPanelRef}>
-          <button
-            type="button"
-            className={`filter-icon-btn ${brand !== 'all' ? 'has-filter' : ''}`}
-            onClick={() => setBrandPanelOpen((v) => !v)}
-            aria-label="Filter by brand"
-          >
-            <FilterIcon size={16} />
-            {brand !== 'all' && <span className="filter-dot" />}
-          </button>
-          {brandPanelOpen && (
-            <div className="filter-dropdown">
-              <div
-                className={`filter-dropdown-item ${brand === 'all' ? 'active' : ''}`}
-                onClick={() => {
-                  setBrand('all');
-                  setBrandPanelOpen(false);
-                }}
+      {/* garage-log-147.html's market toolbar: search + location + view on one row, type chips +
+          seller + filters on the next, stuck under the app header while the list scrolls. */}
+      <div className={styles.stickySearch}>
+        <div className={styles.searchBar}>
+          <input
+            type="search"
+            aria-label="Search listings"
+            placeholder="Search listings…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {showLocation && (
+            <div className="filter-icon-wrap" ref={openPanel === 'location' ? openPanelRef : null}>
+              <button
+                type="button"
+                className={`filter-icon-btn ${allCountries ? 'has-filter' : ''}`}
+                onClick={() => togglePanel('location')}
+                aria-label="Filter by location"
+                aria-expanded={openPanel === 'location'}
               >
-                All
-              </div>
-              {brands.map((b) => (
-                <div
-                  key={b}
-                  className={`filter-dropdown-item ${brand === b ? 'active' : ''}`}
-                  onClick={() => {
-                    setBrand(b);
-                    setBrandPanelOpen(false);
-                  }}
-                >
-                  {b}
+                <PinIcon size={16} />
+                {allCountries && <span className="filter-dot" />}
+              </button>
+              {openPanel === 'location' && (
+                <div className="filter-dropdown">
+                  {LOCATION_OPTIONS.map((o) => (
+                    <button
+                      key={o.label}
+                      type="button"
+                      aria-pressed={allCountries === o.all}
+                      className={`filter-dropdown-item ${allCountries === o.all ? 'active' : ''}`}
+                      onClick={() => {
+                        setAllCountries(o.all);
+                        setOpenPanel(null);
+                      }}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
           )}
+          <button
+            type="button"
+            className="filter-icon-btn"
+            onClick={() => setView(nextView)}
+            aria-label={`Switch to ${nextView} view`}
+            title={`Switch to ${nextView} view`}
+          >
+            {nextView === 'grid' ? <GridIcon size={16} /> : <ListIcon size={16} />}
+          </button>
+        </div>
+
+        <div className={styles.filterBarRow}>
+          <div className={styles.filterRow}>
+            {chips.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={chip === c}
+                className={`${styles.filterChip} ${chip === c ? styles.active : ''}`}
+                onClick={() => setChip(c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+          <div className="filter-icon-wrap" ref={openPanel === 'seller' ? openPanelRef : null}>
+            <button
+              type="button"
+              className={`filter-icon-btn ${sellerType !== 'all' ? 'has-filter' : ''}`}
+              onClick={() => togglePanel('seller')}
+              aria-label="Filter by seller type"
+              aria-expanded={openPanel === 'seller'}
+            >
+              <MarketIcon size={16} />
+              {sellerType !== 'all' && <span className="filter-dot" />}
+            </button>
+            {openPanel === 'seller' && (
+              <div className="filter-dropdown">
+                {SELLER_TYPE_OPTIONS.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    aria-pressed={sellerType === o.value}
+                    className={`filter-dropdown-item ${sellerType === o.value ? 'active' : ''}`}
+                    onClick={() => {
+                      setSellerType(o.value);
+                      setOpenPanel(null);
+                    }}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="filter-icon-wrap" ref={openPanel === 'filters' ? openPanelRef : null}>
+            <button
+              type="button"
+              className={`filter-icon-btn ${hasFilters ? 'has-filter' : ''}`}
+              onClick={() => togglePanel('filters')}
+              aria-label="Filter by brand and condition"
+              aria-expanded={openPanel === 'filters'}
+            >
+              <FilterIcon size={16} />
+              {hasFilters && <span className="filter-dot" />}
+            </button>
+            {openPanel === 'filters' && (
+              <div className="filter-dropdown filter-dropdown-form">
+                <select aria-label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)}>
+                  <option value="all">All brands</option>
+                  {brands.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Condition"
+                  value={condition}
+                  onChange={(e) => setCondition(e.target.value)}
+                >
+                  <option value="all">Any condition</option>
+                  {CONDITIONS.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                {hasFilters && (
+                  <button
+                    type="button"
+                    className="filter-dropdown-clear"
+                    onClick={() => {
+                      setBrand('all');
+                      setCondition('all');
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
-
-      <label className="toggle-row" style={{ marginBottom: 12 }}>
-        <span>All countries</span>
-        <input
-          type="checkbox"
-          style={{ width: 'auto' }}
-          checked={allCountries}
-          onChange={(e) => setAllCountries(e.target.checked)}
-        />
-      </label>
 
       {items.length === 0 ? (
         <div className="empty-state">

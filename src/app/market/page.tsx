@@ -70,16 +70,18 @@ export default async function MarketPage({
   return (
     <main style={{ padding: '20px 16px', flex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-        <div>
-          <h1 className="page-heading">Marketplace</h1>
-          <p className="page-sub">Buy, sell and trade with other collectors.</p>
-        </div>
+        <h1 className="page-heading">Marketplace</h1>
         {canPublish && (
-          <Link href="/market/mine" className="btn-secondary" style={{ width: 'auto' }}>
+          <Link
+            href="/market/mine"
+            className="btn-secondary"
+            style={{ width: 'auto', padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }}
+          >
             My listings
           </Link>
         )}
       </div>
+      <p className="page-sub">Buy, sell and trade with other collectors.</p>
       <MarketView
         initialListings={items}
         initialCursor={cursor}

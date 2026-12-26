@@ -300,3 +300,35 @@ export function TurnIcon({
     </Base>
   );
 }
+
+// Market location filter (garage-log-147.html's #locationFilterBtn).
+export function PinIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M12 21s-6.5-5.7-6.5-10.8A6.5 6.5 0 0 1 12 3.7a6.5 6.5 0 0 1 6.5 6.5C18.5 15.3 12 21 12 21z" />
+      <circle cx="12" cy="10.3" r="2.2" />
+    </Base>
+  );
+}
+
+// View toggle (garage-log-147.html's VIEW_TOGGLE_ICONS).
+export function GridIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </Base>
+  );
+}
+
+export function ListIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <line x1="4" y1="6" x2="20" y2="6" />
+      <line x1="4" y1="12" x2="20" y2="12" />
+      <line x1="4" y1="18" x2="20" y2="18" />
+    </Base>
+  );
+}

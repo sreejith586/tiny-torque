@@ -4,7 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import type { GarageItem, GarageSort } from '@/domain/garage';
-import { AddIcon, CameraIcon, FileIcon, FilterIcon, SortIcon } from './icons';
+import {
+  AddIcon,
+  CameraIcon,
+  FileIcon,
+  FilterIcon,
+  GridIcon,
+  ImageIcon,
+  ListIcon,
+  SortIcon,
+} from './icons';
 import CarCard from './CarCard';
 import GarageGallery from './GarageGallery';
 
@@ -27,6 +36,7 @@ const VIEW_LABEL: Record<GarageViewMode, string> = {
   grid: 'Grid',
   list: 'List',
 };
+const VIEW_ICON = { gallery: ImageIcon, grid: GridIcon, list: ListIcon };
 const RARITIES = ['common', 'uncommon', 'rare', 'super-rare', 'treasure-hunt', 'chase'];
 const CONDITIONS = ['mint', 'near-mint', 'good', 'played', 'damaged'];
 
@@ -121,6 +131,7 @@ export default function GarageView({
     }
   }, []);
   const nextView = VIEW_ORDER[(VIEW_ORDER.indexOf(view) + 1) % VIEW_ORDER.length]!;
+  const NextViewIcon = VIEW_ICON[nextView];
   function toggleView() {
     setView((v) => {
       const next = VIEW_ORDER[(VIEW_ORDER.indexOf(v) + 1) % VIEW_ORDER.length]!;
@@ -276,7 +287,6 @@ export default function GarageView({
           placeholder="Search your garage…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          style={{ flex: 1 }}
         />
         <div className="filter-icon-wrap" ref={filtersPanelRef}>
           <button
@@ -284,6 +294,7 @@ export default function GarageView({
             className={`filter-icon-btn ${hasActiveFilters ? 'has-filter' : ''}`}
             onClick={() => setFiltersPanelOpen((v) => !v)}
             aria-label="Filter your garage"
+            aria-expanded={filtersPanelOpen}
           >
             <FilterIcon size={16} />
             {hasActiveFilters && <span className="filter-dot" />}
@@ -367,6 +378,7 @@ export default function GarageView({
             className={`filter-icon-btn ${sort !== 'newest' ? 'has-filter' : ''}`}
             onClick={() => setSortPanelOpen((v) => !v)}
             aria-label="Sort your garage"
+            aria-expanded={sortPanelOpen}
           >
             <SortIcon size={16} />
             {sort !== 'newest' && <span className="filter-dot" />}
@@ -374,7 +386,9 @@ export default function GarageView({
           {sortPanelOpen && (
             <div className="filter-dropdown">
               {SORT_OPTIONS.map((o) => (
-                <div
+                <button
+                  type="button"
+                  aria-pressed={sort === o.value}
                   key={o.value}
                   className={`filter-dropdown-item ${sort === o.value ? 'active' : ''}`}
                   onClick={() => {
@@ -383,19 +397,19 @@ export default function GarageView({
                   }}
                 >
                   {o.label}
-                </div>
+                </button>
               ))}
             </div>
           )}
         </div>
         <button
           type="button"
-          className="btn-secondary"
-          style={{ width: 'auto', padding: '10px 12px' }}
+          className="filter-icon-btn"
           onClick={toggleView}
           aria-label={`Switch to ${VIEW_LABEL[nextView].toLowerCase()} view`}
+          title={`Switch to ${VIEW_LABEL[nextView].toLowerCase()} view`}
         >
-          {VIEW_LABEL[nextView]}
+          <NextViewIcon size={16} />
         </button>
       </div>
 
