@@ -143,8 +143,9 @@ export function estimateRenderCostUsd(
 }
 
 // ---------- cost guard ----------
-/** How many renders one car may get in a rolling day, and one collector across their garage.
- *  At ~$0.04 a render the worst day costs a collector's account under $3. */
+/** How many finished renders one car may get in a rolling day, and how many attempts one
+ *  collector may make across their garage. At ~$0.04 a render the worst day costs a collector's
+ *  account under $3. */
 export const RENDER_CAP_PER_ITEM_PER_DAY = 3;
 export const RENDER_CAP_PER_USER_PER_DAY = 60;
 

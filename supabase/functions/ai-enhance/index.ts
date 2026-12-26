@@ -135,12 +135,16 @@ serve(async (req: Request) => {
   if (!source) return json({ error: 'This car has no photo to work from.' }, 404);
 
   // ---------- 5. cost guard ----------
+  // Per car: finished renders only, so a run of provider failures (a 429 while billing was still
+  // off, found on staging 2026-12-16) never locks the car out for a day. Per collector: every
+  // attempt, which is the abuse guard.
   const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const [{ count: itemJobs }, { count: userJobs }] = await Promise.all([
     admin
       .from('ai_render_jobs')
       .select('id', { count: 'exact', head: true })
       .eq('item_id', item.id)
+      .eq('status', 'done')
       .gte('created_at', dayAgo),
     admin
       .from('ai_render_jobs')
